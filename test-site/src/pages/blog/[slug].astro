@@ -1,0 +1,38 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import { routeParams } from '@talored/astro';
+import { RichText } from '@talored/astro/components';
+import Layout from '../../layouts/Layout.astro';
+
+export async function getStaticPaths() {
+    const posts = await getCollection('blogPost');
+
+    return posts.flatMap((post) => {
+        const params = routeParams(post.data.url, '/blog/[slug]');
+
+        return params ? [{ params, props: { post } }] : [];
+    });
+}
+
+const { post } = Astro.props;
+const { date, excerpt, body, author } = post.data.content;
+const member = author ? await getEntry(author.collection, author.id) : undefined;
+---
+
+<Layout title={post.data.title} locale={post.data.locale}>
+    <article>
+        <h1>{post.data.title}</h1>
+        <p class="meta">
+            {date && <time datetime={date}>{new Date(date).toLocaleDateString(post.data.locale)}</time>}
+            {member && <span> · {member.data.title}{member.data.content.role && `, ${member.data.content.role}`}</span>}
+        </p>
+        {excerpt && <p class="excerpt">{excerpt}</p>}
+        <RichText content={body} />
+    </article>
+</Layout>
+
+<style>
+    article { max-width: 42rem; margin: 0 auto; line-height: 1.6; }
+    .meta { opacity: 0.7; }
+    .excerpt { font-size: 1.2rem; }
+</style>

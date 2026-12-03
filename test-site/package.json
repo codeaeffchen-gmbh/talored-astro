@@ -1,0 +1,24 @@
+{
+  "name": "talored-test-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "npm --prefix .. install && npm --prefix .. run build && npm run install:package",
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "node scripts/with-mock-api.mjs astro check",
+    "schema:push": "talored schema push",
+    "mock-api": "node scripts/mock-api.mjs",
+    "build:mock": "node scripts/build-with-mock.mjs",
+    "install:package": "npm install --install-links --no-audit --no-fund && node scripts/refresh-package.mjs"
+  },
+  "dependencies": {
+    "@talored/astro": "file:..",
+    "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,32 @@
+---
+import type { InferBlock } from '@talored/astro';
+import type hero from './hero.schema';
+
+type Props = InferBlock<typeof hero>;
+
+const { headline, tagline, image, background, buttonText, buttonLink } = Astro.props;
+---
+
+<section class={`hero hero--${background}`}>
+    <div>
+        <h1>{headline}</h1>
+        {tagline && <p class="tagline">{tagline}</p>}
+        {buttonText && buttonLink?.href && (
+            <a class="button" href={buttonLink.href} target={buttonLink.newTab ? '_blank' : undefined}>{buttonText}</a>
+        )}
+    </div>
+    {image && <div class="hero__image" data-asset={image.id}>Image {image.id} (assets come in M3)</div>}
+</section>
+
+<style>
+    .hero { display: grid; gap: 2rem; grid-template-columns: 2fr 1fr; padding: 4rem 2rem; border-radius: 1.5rem; }
+    .hero--peach { background: #ffd9c2; }
+    .hero--yellow { background: #fff1a8; }
+    .hero--lime { background: #dff5a6; }
+    .hero--blue { background: #c8e2ff; }
+    .hero--lavender { background: #e4dcff; }
+    h1 { font-size: 3rem; margin: 0 0 1rem; }
+    .tagline { font-size: 1.25rem; }
+    .button { display: inline-block; padding: 0.75rem 1.5rem; border-radius: 999px; background: #3b2a1a; color: #fff; text-decoration: none; }
+    .hero__image { display: grid; place-items: center; min-height: 10rem; border: 2px dashed #3b2a1a55; border-radius: 1rem; font-size: 0.8rem; padding: 1rem; text-align: center; }
+</style>

@@ -1,0 +1,14 @@
+import { defineContentType, f } from '@talored/astro/schema';
+import faq from '../blocks/faq/faq.schema';
+import hero from '../blocks/hero/hero.schema';
+import richText from '../blocks/rich-text/rich-text.schema';
+
+export default defineContentType({
+    name: 'page',
+    label: 'Page',
+    routable: true,
+    path: '/{slug}',
+    fields: {
+        body: f.blocks({ label: 'Content', allowed: [hero, richText, faq] }),
+    },
+});

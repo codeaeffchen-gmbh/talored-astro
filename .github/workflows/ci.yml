@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: '@talored/astro and test site'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            test-site/package-lock.json
+
+      - name: Install package dependencies
+        run: npm ci
+
+      # The loader types are generated from openapi/v1.yaml (a copy of the app repo's
+      # contract, updated with `npm run sync:api`) and committed.
+      - name: Generated API types are up to date
+        run: npm run check:api
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build package
+        run: npm run build
+
+      # --install-links copies the local package (one astro/zod instance, like a registry install).
+      - name: Install test site
+        working-directory: test-site
+        run: npm run install:package
+
+      - name: Astro check (against the mock API)
+        working-directory: test-site
+        run: npm run check
+
+      # Delivery vs preview token builds against the mock API. The build against the
+      # real CMS runs in the app repo's CI (integration test).
+      - name: Build against the mock API
+        working-directory: test-site
+        run: npm run build:mock

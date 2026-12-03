@@ -1,0 +1,45 @@
+---
+interface Mark {
+    type: string;
+    attrs?: Record<string, unknown>;
+}
+
+interface Props {
+    text: string;
+    marks: Mark[];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    components: Record<string, any>;
+}
+
+const { text, marks, components } = Astro.props;
+const Self = Astro.self;
+const [mark, ...rest] = marks;
+const Override = mark ? components[mark.type] : undefined;
+
+const tags: Record<string, string> = {
+    bold: 'strong',
+    italic: 'em',
+    underline: 'u',
+    strike: 's',
+    code: 'code',
+    subscript: 'sub',
+    superscript: 'sup',
+};
+const Tag = mark ? tags[mark.type] : undefined;
+const href = mark?.type === 'link' && typeof mark.attrs?.href === 'string' ? mark.attrs.href : undefined;
+const target = mark?.type === 'link' && typeof mark.attrs?.target === 'string' ? mark.attrs.target : undefined;
+---
+
+{
+    !mark ? (
+        text
+    ) : Override ? (
+        <Override mark={mark}><Self text={text} marks={rest} components={components} /></Override>
+    ) : Tag ? (
+        <Tag><Self text={text} marks={rest} components={components} /></Tag>
+    ) : href ? (
+        <a href={href} target={target} rel={target === '_blank' ? 'noopener noreferrer' : undefined}><Self text={text} marks={rest} components={components} /></a>
+    ) : (
+        <Self text={text} marks={rest} components={components} />
+    )
+}

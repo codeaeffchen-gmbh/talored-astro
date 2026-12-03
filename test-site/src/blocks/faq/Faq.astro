@@ -1,0 +1,25 @@
+---
+import type { InferBlock } from '@talored/astro';
+import { RichText } from '@talored/astro/components';
+import type faq from './faq.schema';
+
+type Props = InferBlock<typeof faq>;
+
+const { heading, items } = Astro.props;
+---
+
+<section class="faq">
+    {heading && <h2>{heading}</h2>}
+    {items.map((item) => (
+        <details>
+            <summary>{item.question}</summary>
+            <RichText content={item.answer} />
+        </details>
+    ))}
+</section>
+
+<style>
+    .faq { max-width: 42rem; margin: 3rem auto; }
+    details { border-bottom: 1px solid #3b2a1a33; padding: 1rem 0; }
+    summary { font-weight: 600; cursor: pointer; }
+</style>

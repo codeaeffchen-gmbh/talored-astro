@@ -1,0 +1,19 @@
+---
+import { getCollection } from 'astro:content';
+import { urlToParams } from '@talored/astro';
+import { Blocks } from '@talored/astro/components';
+import { blocks } from '../blocks';
+import Layout from '../layouts/Layout.astro';
+
+export async function getStaticPaths() {
+    const pages = await getCollection('page');
+
+    return pages.map((page) => ({ params: urlToParams(page.data.url), props: { page } }));
+}
+
+const { page } = Astro.props;
+---
+
+<Layout title={page.data.title} locale={page.data.locale}>
+    <Blocks blocks={page.data.content.body} components={blocks} />
+</Layout>

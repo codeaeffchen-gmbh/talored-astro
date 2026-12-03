@@ -1,0 +1,149 @@
+# Talored reusable build workflow (concept 4: "one pipeline, two targets").
+#
+# Called from the client repo's .github/workflows/talored.yml (written by
+# `npx talored init`), which the Talored GitHub App starts with workflow_dispatch:
+#
+#   checkout → install → schema push (default branch, production only)
+#   → astro build pinned to the content version → upload dist/ as an artifact
+#
+# Deploying is the client's own job (`needs: build`, downloads the artifact).
+# The job name "Talored build" is how the CMS recognises the end of the build
+# (status "deploying") in workflow_job webhooks: keep it.
+name: Talored build
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: production (published content, web root) or preview (drafts, /_preview/)
+        type: string
+        default: production
+      content_version:
+        description: Release number (production) or space revision (preview). Empty = current state.
+        type: string
+        default: ''
+      api-url:
+        description: Base URL of the Talored CMS, e.g. https://app.talored.ai
+        type: string
+        required: true
+      working-directory:
+        description: Folder of the Astro project in the repo
+        type: string
+        default: .
+      node-version:
+        type: string
+        default: '24'
+      schema-push:
+        description: Push the schema before production builds on the default branch (concept 5.1)
+        type: boolean
+        default: true
+      cache-content:
+        description: Keep Astro's content data store between runs, so the loader only fetches what changed
+        type: boolean
+        default: true
+      artifact-name:
+        type: string
+        default: site
+    secrets:
+      TALORED_TOKEN:
+        description: Delivery token (production builds)
+        required: true
+      TALORED_PREVIEW_TOKEN:
+        description: Preview token (preview builds)
+        required: false
+      TALORED_MANAGEMENT_TOKEN:
+        description: Management token (schema push)
+        required: false
+    outputs:
+      artifact-name:
+        description: Name of the uploaded dist/ artifact
+        value: ${{ jobs.build.outputs.artifact-name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Talored build
+    runs-on: ubuntu-latest
+    outputs:
+      artifact-name: ${{ inputs.artifact-name }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    env:
+      TARGET: ${{ inputs.target }}
+      CONTENT_VERSION: ${{ inputs.content_version }}
+      TALORED_API_URL: ${{ inputs.api-url }}
+
+    steps:
+      - name: Check inputs
+        run: |
+          case "$TARGET" in production|preview) ;; *) echo "::error::target must be production or preview, got \"$TARGET\""; exit 1 ;; esac
+          if [ -n "$CONTENT_VERSION" ] && ! printf '%s' "$CONTENT_VERSION" | grep -Eq '^[1-9][0-9]*$'; then
+            echo "::error::content_version must be a positive number, got \"$CONTENT_VERSION\""; exit 1
+          fi
+        working-directory: .
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Code and schema always match: the schema of the commit being built is pushed
+      # first (non-breaking changes only; breaking ones need `npx talored schema push --force`
+      # by a developer and fail the build here).
+      - name: Push schema
+        if: inputs.schema-push && inputs.target == 'production' && github.ref_name == github.event.repository.default_branch
+        env:
+          TALORED_MANAGEMENT_TOKEN: ${{ secrets.TALORED_MANAGEMENT_TOKEN }}
+        run: |
+          if [ -z "$TALORED_MANAGEMENT_TOKEN" ]; then
+            echo "::notice::No TALORED_MANAGEMENT_TOKEN secret: schema push skipped."
+            exit 0
+          fi
+          npx talored schema push
+
+      - name: Restore content data store
+        if: inputs.cache-content
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ inputs.working-directory }}/.astro/data-store.json
+          key: talored-content-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            talored-content-${{ inputs.target }}-
+
+      - name: Build
+        env:
+          DELIVERY_TOKEN: ${{ secrets.TALORED_TOKEN }}
+          PREVIEW_TOKEN: ${{ secrets.TALORED_PREVIEW_TOKEN }}
+        run: |
+          if [ "$TARGET" = preview ]; then
+            if [ -z "$PREVIEW_TOKEN" ]; then echo "::error::Preview builds need the TALORED_PREVIEW_TOKEN secret."; exit 1; fi
+            export TALORED_TOKEN="$PREVIEW_TOKEN"
+            if [ -n "$CONTENT_VERSION" ]; then export TALORED_REVISION="$CONTENT_VERSION"; fi
+          else
+            export TALORED_TOKEN="$DELIVERY_TOKEN"
+            if [ -n "$CONTENT_VERSION" ]; then export TALORED_RELEASE="$CONTENT_VERSION"; fi
+          fi
+          npx astro build
+
+      - name: Upload site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ inputs.working-directory }}/dist
+          # .htaccess and friends (redirects, 404 handling from M4).
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

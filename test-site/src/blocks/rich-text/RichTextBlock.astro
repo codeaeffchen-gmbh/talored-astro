@@ -1,0 +1,18 @@
+---
+import type { InferBlock } from '@talored/astro';
+import { RichText } from '@talored/astro/components';
+import type richText from './rich-text.schema';
+
+type Props = InferBlock<typeof richText>;
+
+const { heading, body } = Astro.props;
+---
+
+<section class="rich-text">
+    {heading && <h2>{heading}</h2>}
+    <RichText content={body} />
+</section>
+
+<style>
+    .rich-text { max-width: 42rem; margin: 3rem auto; line-height: 1.6; }
+</style>

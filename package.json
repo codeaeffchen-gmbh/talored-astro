@@ -1,0 +1,64 @@
+{
+  "name": "@talored/astro",
+  "version": "0.1.0",
+  "description": "Talored headless CMS for Astro: schema helpers, Content Layer loader, components and CLI.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "private": true,
+  "keywords": [
+    "astro",
+    "astro-component",
+    "astro-loader",
+    "cms",
+    "headless"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "talored": "./dist/cli/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema/index.d.ts",
+      "default": "./dist/schema/index.js"
+    },
+    "./loader": {
+      "types": "./dist/loader/index.d.ts",
+      "default": "./dist/loader/index.js"
+    },
+    "./components": "./components/index.ts",
+    "./components/*": "./components/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "components"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli/index.js",
+    "sync:api": "node scripts/sync-openapi.mjs",
+    "generate:api": "openapi-typescript openapi/v1.yaml -o src/api/types.gen.ts",
+    "check:api": "mkdir -p node_modules/.cache && openapi-typescript openapi/v1.yaml -o node_modules/.cache/types.gen.ts && diff -u src/api/types.gen.ts node_modules/.cache/types.gen.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json --rootDir .",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "astro": ">=6.0.0"
+  },
+  "dependencies": {
+    "jiti": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "astro": "^7.4.14",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

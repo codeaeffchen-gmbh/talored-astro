@@ -1,0 +1,558 @@
+openapi: 3.0.3
+info:
+    title: Talored API
+    version: '1'
+    description: |
+        Delivery API v1 (read-only content for builds) and the schema endpoints used by
+        `npx talored schema push`. Single source of truth for the contract between the
+        Laravel app and `@talored/astro` (concept 5.6):
+
+        - Laravel tests validate every response against this file.
+        - The loader's TypeScript types are generated from it.
+        - Within v1 only additive changes: new endpoints, new optional parameters, new
+          response fields. Never remove or rename fields or change their meaning.
+
+        Authentication: `Authorization: Bearer <token>`. A token belongs to one space and
+        has one scope: `delivery` (published content), `preview` (published content and
+        drafts) or `management` (schemas; content management from M3 on). Requests are
+        rate limited per token.
+
+        Content field values follow the space's schema; see docs/schema-format.md.
+servers:
+    - url: https://talored.ddev.site
+      description: Local development (ddev)
+security:
+    - bearerToken: []
+paths:
+    /v1/space:
+        get:
+            operationId: getSpace
+            summary: The space of the token
+            description: Languages, current release and schema version. `revision` is only returned to preview tokens.
+            responses:
+                '200':
+                    description: The space
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Space'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/entries:
+        get:
+            operationId: listEntries
+            summary: Entries of all content types, pinned to a release or revision
+            description: |
+                Without `release` or `revision`: the current release (empty list if nothing was
+                published yet). `revision` returns the draft state at that space revision and
+                needs a preview token. Ordered by entry ID, so pages are stable for a pinned state.
+            parameters:
+                - $ref: '#/components/parameters/Release'
+                - $ref: '#/components/parameters/Revision'
+                - name: type
+                  in: query
+                  description: Only entries of this content type.
+                  schema:
+                      type: string
+                - $ref: '#/components/parameters/Locale'
+                - $ref: '#/components/parameters/UpdatedSince'
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      default: 1
+                - name: perPage
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 100
+                      default: 100
+            responses:
+                '200':
+                    description: One page of entries
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data, meta]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Entry'
+                                    meta:
+                                        allOf:
+                                            - $ref: '#/components/schemas/Pin'
+                                            - type: object
+                                              required:
+                                                  [
+                                                      page,
+                                                      perPage,
+                                                      total,
+                                                      lastPage,
+                                                  ]
+                                              properties:
+                                                  page:
+                                                      type: integer
+                                                  perPage:
+                                                      type: integer
+                                                  total:
+                                                      type: integer
+                                                  lastPage:
+                                                      type: integer
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/globals:
+        get:
+            operationId: listGlobals
+            summary: Globals (one entry per name and locale), pinned to a release or revision
+            description: Same pinning rules as `/v1/entries`. Not paginated.
+            parameters:
+                - $ref: '#/components/parameters/Release'
+                - $ref: '#/components/parameters/Revision'
+                - $ref: '#/components/parameters/Locale'
+                - $ref: '#/components/parameters/UpdatedSince'
+            responses:
+                '200':
+                    description: All globals of the pinned state
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data, meta]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Global'
+                                    meta:
+                                        $ref: '#/components/schemas/Pin'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/schema:
+        get:
+            operationId: getSchema
+            summary: Current schema version (management token)
+            responses:
+                '200':
+                    description: The current schema version, `null` before the first push
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        nullable: true
+                                        allOf:
+                                            - $ref: '#/components/schemas/SchemaVersion'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+        post:
+            operationId: pushSchema
+            summary: Push a schema definition (management token)
+            description: |
+                Validates the definition, compares it with the current schema version and reports
+                every change with the number of affected entries. With `dryRun` nothing is stored.
+                Breaking changes (see docs/schema-format.md) are rejected with 409 unless `force`
+                is set. An identical definition is reported as `unchanged` and creates no version.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [definition]
+                            properties:
+                                definition:
+                                    $ref: '#/components/schemas/SchemaDefinition'
+                                dryRun:
+                                    type: boolean
+                                    default: false
+                                force:
+                                    type: boolean
+                                    default: false
+            responses:
+                '200':
+                    description: Dry run, applied or unchanged
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/SchemaPushResult'
+                '409':
+                    description: Breaking changes without `force`; nothing was stored
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [message, data]
+                                properties:
+                                    message:
+                                        type: string
+                                    data:
+                                        $ref: '#/components/schemas/SchemaPushResult'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+components:
+    securitySchemes:
+        bearerToken:
+            type: http
+            scheme: bearer
+    parameters:
+        Release:
+            name: release
+            in: query
+            description: Release number of the space. 404 if it does not exist.
+            schema:
+                type: integer
+                minimum: 1
+        Revision:
+            name: revision
+            in: query
+            description: Space revision (draft state). Preview tokens only. Not combinable with `release`.
+            schema:
+                type: integer
+                minimum: 1
+        Locale:
+            name: locale
+            in: query
+            description: Only entries in this locale.
+            schema:
+                type: string
+        UpdatedSince:
+            name: updated_since
+            in: query
+            description: |
+                Incremental sync: only entries of the pinned state that changed in it at or after
+                this time (for a release, the publish time of the release that published the
+                entry's version; for a revision, the time the version was saved). Pass the
+                `changedAt` of the previously synced state. Entries removed from the state are not
+                reported; compare `total` of an unfiltered request to detect them.
+            schema:
+                type: string
+                format: date-time
+    responses:
+        Unauthenticated:
+            description: Missing, unknown or expired token
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Error'
+        Forbidden:
+            description: The token's scope does not allow this request
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Error'
+        NotFound:
+            description: Unknown release
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Error'
+        ValidationFailed:
+            description: Invalid parameters or body
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ValidationError'
+        TooManyRequests:
+            description: Rate limit of the token exceeded
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Error'
+    schemas:
+        Error:
+            type: object
+            required: [message]
+            properties:
+                message:
+                    type: string
+        ValidationError:
+            type: object
+            required: [message, errors]
+            properties:
+                message:
+                    type: string
+                errors:
+                    type: object
+                    additionalProperties:
+                        type: array
+                        items:
+                            type: string
+        Space:
+            type: object
+            required:
+                [
+                    id,
+                    name,
+                    defaultLocale,
+                    locales,
+                    release,
+                    revision,
+                    schemaVersion,
+                    token,
+                ]
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                defaultLocale:
+                    type: string
+                    example: de
+                locales:
+                    type: array
+                    items:
+                        type: string
+                release:
+                    nullable: true
+                    allOf:
+                        - $ref: '#/components/schemas/ReleaseSummary'
+                revision:
+                    type: integer
+                    nullable: true
+                    description: Current space revision (preview tokens only, otherwise null).
+                schemaVersion:
+                    type: integer
+                    nullable: true
+                    description: Number of the current schema version, null before the first push.
+                token:
+                    type: object
+                    required: [scope]
+                    properties:
+                        scope:
+                            $ref: '#/components/schemas/TokenScope'
+        TokenScope:
+            type: string
+            enum: [delivery, preview, management]
+        ReleaseSummary:
+            type: object
+            required: [number, publishedAt]
+            properties:
+                number:
+                    type: integer
+                publishedAt:
+                    type: string
+                    format: date-time
+        Pin:
+            type: object
+            description: The content state of the response. Exactly one of both is set, or both are null before the first release.
+            required: [release, revision]
+            properties:
+                release:
+                    type: integer
+                    nullable: true
+                revision:
+                    type: integer
+                    nullable: true
+                changedAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: When the pinned state last changed (publish time of the release, or save time of the newest version at or before the revision); null before the first release. Use it as `updated_since` for the next incremental sync.
+        Entry:
+            type: object
+            required:
+                [
+                    id,
+                    type,
+                    locale,
+                    translationGroup,
+                    title,
+                    slug,
+                    url,
+                    content,
+                    version,
+                    schemaVersion,
+                    updatedAt,
+                ]
+            properties:
+                id:
+                    type: string
+                    description: Stable entry ID (ULID). Links and references point to it.
+                type:
+                    type: string
+                    description: Content type name.
+                locale:
+                    type: string
+                translationGroup:
+                    type: string
+                    nullable: true
+                    description: Shared by translations of the same entry (M4).
+                title:
+                    type: string
+                slug:
+                    type: string
+                url:
+                    type: string
+                    nullable: true
+                    description: Computed by the CMS; null for non-routable content types.
+                content:
+                    $ref: '#/components/schemas/Content'
+                version:
+                    type: integer
+                    description: Entry version number of this content.
+                schemaVersion:
+                    type: integer
+                    description: Schema version the content was saved against (it is normalised to the current one).
+                updatedAt:
+                    type: string
+                    format: date-time
+        Global:
+            type: object
+            required:
+                [id, name, locale, content, version, schemaVersion, updatedAt]
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                locale:
+                    type: string
+                content:
+                    $ref: '#/components/schemas/Content'
+                version:
+                    type: integer
+                schemaVersion:
+                    type: integer
+                updatedAt:
+                    type: string
+                    format: date-time
+        Content:
+            type: object
+            description: Field values as defined by the schema (docs/schema-format.md), normalised to the current schema version.
+            additionalProperties: true
+        SchemaDefinition:
+            type: object
+            description: Output of defineBlock() / defineContentType() / defineGlobal(), see docs/schema-format.md. Validated in full by the server.
+            required: [formatVersion, blocks, contentTypes, globals]
+            properties:
+                formatVersion:
+                    type: integer
+                blocks:
+                    type: array
+                    items:
+                        type: object
+                        additionalProperties: true
+                contentTypes:
+                    type: array
+                    items:
+                        type: object
+                        additionalProperties: true
+                globals:
+                    type: array
+                    items:
+                        type: object
+                        additionalProperties: true
+        SchemaVersion:
+            type: object
+            required: [version, formatVersion, hash, definition, createdAt]
+            properties:
+                version:
+                    type: integer
+                formatVersion:
+                    type: integer
+                hash:
+                    type: string
+                definition:
+                    $ref: '#/components/schemas/SchemaDefinition'
+                createdAt:
+                    type: string
+                    format: date-time
+        SchemaPushResult:
+            type: object
+            required: [status, version, breaking, changes]
+            properties:
+                status:
+                    type: string
+                    enum: [unchanged, dry-run, applied, blocked]
+                version:
+                    type: integer
+                    nullable: true
+                    description: The new schema version when applied, otherwise the current one (null before the first push).
+                breaking:
+                    type: boolean
+                changes:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SchemaChange'
+        SchemaChange:
+            type: object
+            required: [kind, target, path, message, affectedEntries, breaking]
+            properties:
+                kind:
+                    type: string
+                    enum:
+                        - block.added
+                        - block.removed
+                        - contentType.added
+                        - contentType.removed
+                        - contentType.pathChanged
+                        - contentType.routableChanged
+                        - global.added
+                        - global.removed
+                        - field.added
+                        - field.removed
+                        - field.renamed
+                        - field.typeChanged
+                        - field.optionsRemoved
+                        - field.requiredAdded
+                        - field.changed
+                target:
+                    type: string
+                    description: '`block:<name>`, `contentType:<name>` or `global:<name>`.'
+                    example: block:hero
+                path:
+                    type: string
+                    nullable: true
+                    description: Dotted field path inside the target (groups and list items nest), null for whole blocks/types.
+                    example: cta.label
+                message:
+                    type: string
+                    example: Removing `subtitle` from block `hero` affects 12 entries.
+                affectedEntries:
+                    type: integer
+                breaking:
+                    type: boolean

@@ -1,0 +1,197 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { REUSABLE_WORKFLOW } from '../src/cli/workflow.js';
+import { describe, expect, it } from 'vitest';
+import { runCli } from '../src/cli/index.js';
+import type { Output } from '../src/cli/output.js';
+import { mockFetch } from './fixtures/api.js';
+
+function capture(): Output & { text: () => string } {
+    const lines: string[] = [];
+
+    return { log: (m) => lines.push(m), error: (m) => lines.push(m), text: () => lines.join('\n') };
+}
+
+/** A temp site with the fixture config (imports rewritten to the package source). */
+function site(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'talored-site-'));
+    const source = readFileSync(new URL('./fixtures/config.ts', import.meta.url), 'utf8').replace(
+        '../../src/schema/index.js',
+        new URL('../src/schema/index.ts', import.meta.url).pathname,
+    );
+
+    writeFileSync(join(dir, 'talored.config.ts'), source);
+    writeFileSync(join(dir, '.env'), 'TALORED_API_URL=https://cms.test\nTALORED_MANAGEMENT_TOKEN=manage\n');
+
+    return dir;
+}
+
+const change = (breaking: boolean) => ({
+    kind: breaking ? 'field.removed' : 'field.added',
+    target: 'block:hero',
+    path: 'subtitle',
+    message: breaking ? 'Removing `subtitle` from block `hero` affects 12 entries.' : 'Adding `subtitle` to block `hero`.',
+    affectedEntries: breaking ? 12 : 0,
+    breaking,
+});
+
+function schemaApi(dryRunStatus: string, breaking: boolean) {
+    return mockFetch({
+        'POST /v1/schema': (_url, body: any) =>
+            body.dryRun
+                ? { body: { data: { status: dryRunStatus, version: 4, breaking, changes: dryRunStatus === 'unchanged' ? [] : [change(breaking)] } } }
+                : breaking && !body.force
+                  ? { status: 409, body: { message: 'Breaking changes.', data: { status: 'blocked', version: 4, breaking, changes: [change(true)] } } }
+                  : { body: { data: { status: 'applied', version: 5, breaking, changes: [change(breaking)] } } },
+    });
+}
+
+const env = {};
+
+describe('talored schema print', () => {
+    it('prints the schema JSON', async () => {
+        const out = capture();
+
+        expect(await runCli(['schema', 'print'], { cwd: site(), env, out })).toBe(0);
+        expect(JSON.parse(out.text()).formatVersion).toBe(1);
+    });
+});
+
+describe('talored schema push', () => {
+    it('applies non-breaking changes after a dry run, with the management token', async () => {
+        const out = capture();
+        const { fetch, calls } = schemaApi('dry-run', false);
+
+        expect(await runCli(['schema', 'push'], { cwd: site(), env, fetch, out })).toBe(0);
+        expect(calls.map((call) => call.body as any).map((b) => [b.dryRun ?? false, b.force ?? false])).toEqual([[true, false], [false, false]]);
+        expect(calls[0]!.authorization).toBe('Bearer manage');
+        expect(calls[0]!.url.href).toBe('https://cms.test/v1/schema');
+        expect((calls[0]!.body as any).definition.formatVersion).toBe(1);
+        expect(out.text()).toContain('• Adding `subtitle` to block `hero`.');
+        expect(out.text()).toContain('Schema version 5 applied.');
+    });
+
+    it('stops on breaking changes without --force', async () => {
+        const out = capture();
+        const { fetch, calls } = schemaApi('dry-run', true);
+
+        expect(await runCli(['schema', 'push'], { cwd: site(), env, fetch, out })).toBe(1);
+        expect(calls).toHaveLength(1);
+        expect(out.text()).toContain('✗ BREAKING Removing `subtitle` from block `hero` affects 12 entries.');
+        expect(out.text()).toContain('--force');
+    });
+
+    it('applies breaking changes with --force', async () => {
+        const out = capture();
+        const { fetch, calls } = schemaApi('dry-run', true);
+
+        expect(await runCli(['schema', 'push', '--force'], { cwd: site(), env, fetch, out })).toBe(0);
+        expect((calls[1]!.body as any).force).toBe(true);
+    });
+
+    it('only reports with --dry-run, and says when nothing changed', async () => {
+        const dry = schemaApi('dry-run', false);
+        const out = capture();
+
+        expect(await runCli(['schema', 'push', '--dry-run'], { cwd: site(), env, fetch: dry.fetch, out })).toBe(0);
+        expect(dry.calls).toHaveLength(1);
+
+        const same = schemaApi('unchanged', false);
+        const out2 = capture();
+
+        expect(await runCli(['schema', 'push'], { cwd: site(), env, fetch: same.fetch, out: out2 })).toBe(0);
+        expect(out2.text()).toContain('Schema unchanged (version 4)');
+    });
+
+    it('explains missing tokens and server validation errors', async () => {
+        const dir = site();
+        writeFileSync(join(dir, '.env'), 'TALORED_API_URL=https://cms.test\n');
+        const out = capture();
+
+        expect(await runCli(['schema', 'push'], { cwd: dir, env, out })).toBe(1);
+        expect(out.text()).toMatch(/TALORED_MANAGEMENT_TOKEN is not set/);
+
+        const { fetch } = mockFetch({
+            'POST /v1/schema': () => ({
+                status: 422,
+                body: { message: 'The definition is invalid.', errors: { 'definition.blocks.0.name': ['Invalid name.'] } },
+            }),
+        });
+        const out2 = capture();
+
+        expect(await runCli(['schema', 'push'], { cwd: site(), env, fetch, out: out2 })).toBe(1);
+        expect(out2.text()).toContain('definition.blocks.0.name: Invalid name.');
+    });
+});
+
+describe('talored init', () => {
+    it('scaffolds a new site without overwriting files', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'talored-init-'));
+        writeFileSync(join(dir, '.env.example'), 'SITE=1\n');
+        const out = capture();
+
+        expect(await runCli(['init'], { cwd: dir, out })).toBe(0);
+        for (const file of ['talored.config.ts', 'src/content.config.ts', 'src/pages/[...slug].astro', 'src/blocks/hero/Hero.astro', 'src/blocks/index.ts']) {
+            expect(existsSync(join(dir, file)), file).toBe(true);
+        }
+        expect(readFileSync(join(dir, '.env.example'), 'utf8')).toMatch(/^SITE=1\n\n# Talored CMS[\s\S]*TALORED_TOKEN=/);
+
+        const again = capture();
+        await runCli(['init'], { cwd: dir, out: again });
+        expect(again.text()).toContain('skipped  src/content.config.ts (exists)');
+        expect(again.text()).not.toContain('created');
+    });
+
+    it('adds routes for routable content types of an existing config', async () => {
+        const dir = site();
+        const out = capture();
+
+        await runCli(['init'], { cwd: dir, out });
+
+        expect(existsSync(join(dir, 'src/pages/[...slug].astro'))).toBe(true);
+        expect(readFileSync(join(dir, 'src/pages/blog/[slug].astro'), 'utf8')).toContain("routeParams(entry.data.url, '/blog/[slug]')");
+        expect(out.text()).toContain('skipped  talored.config.ts (exists)');
+    });
+
+    it('writes the GitHub workflow the CMS starts', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'talored-init-'));
+
+        expect(await runCli(['init'], { cwd: dir, out: capture() })).toBe(0);
+
+        const workflow = parseYaml(readFileSync(join(dir, '.github/workflows/talored.yml'), 'utf8'));
+        expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['target', 'content_version', 'build_id']);
+        expect(workflow['run-name']).toContain("[talored:{2}]', inputs.target, inputs.content_version, inputs.build_id");
+        expect(workflow.jobs.build.uses).toBe(REUSABLE_WORKFLOW);
+        expect(workflow.jobs.build.with.content_version).toBe('${{ inputs.content_version }}');
+        expect(workflow.jobs.deploy).toBeUndefined();
+    });
+
+    it('adds an example deploy job on request', async () => {
+        for (const deploy of ['rsync', 'ftp', 'hook']) {
+            const dir = mkdtempSync(join(tmpdir(), 'talored-init-'));
+
+            expect(await runCli(['init', `--deploy=${deploy}`], { cwd: dir, out: capture() })).toBe(0);
+
+            const workflow = parseYaml(readFileSync(join(dir, '.github/workflows/talored.yml'), 'utf8'));
+            expect(workflow.jobs.deploy.needs, deploy).toBe('build');
+        }
+
+        const out = capture();
+        expect(await runCli(['init', '--deploy=s3'], { cwd: mkdtempSync(join(tmpdir(), 'talored-init-')), out })).toBe(1);
+        expect(out.text()).toContain('Unknown deploy example "s3"');
+    });
+});
+
+describe('reusable build workflow', () => {
+    it('declares what the generated workflow passes, and the job name the CMS looks for', () => {
+        const reusable = parseYaml(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8'));
+        const call = reusable.on.workflow_call;
+
+        expect(Object.keys(call.inputs)).toEqual(expect.arrayContaining(['target', 'content_version', 'api-url']));
+        expect(Object.keys(call.secrets)).toEqual(['TALORED_TOKEN', 'TALORED_PREVIEW_TOKEN', 'TALORED_MANAGEMENT_TOKEN']);
+        expect(reusable.jobs.build.name).toBe('Talored build');
+    });
+});
+

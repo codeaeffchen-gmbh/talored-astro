@@ -1,0 +1,56 @@
+---
+import RichTextText from './RichTextText.astro';
+
+interface Node {
+    type: string;
+    attrs?: Record<string, unknown>;
+    content?: Node[];
+    marks?: { type: string; attrs?: Record<string, unknown> }[];
+    text?: string;
+}
+
+interface Props {
+    node: Node;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    components: Record<string, any>;
+}
+
+const { node, components } = Astro.props;
+const Self = Astro.self;
+const children = node.content ?? [];
+const Override = components[node.type];
+
+const level = Math.min(6, Math.max(1, Number(node.attrs?.level ?? 2) || 2));
+const tags: Record<string, string> = {
+    paragraph: 'p',
+    heading: `h${level}`,
+    bulletList: 'ul',
+    orderedList: 'ol',
+    listItem: 'li',
+    blockquote: 'blockquote',
+};
+const Tag = tags[node.type];
+const start = node.type === 'orderedList' && typeof node.attrs?.start === 'number' && node.attrs.start !== 1 ? node.attrs.start : undefined;
+const language = typeof node.attrs?.language === 'string' ? node.attrs.language : undefined;
+const codeText = children.map((child) => child.text ?? '').join('');
+---
+
+{
+    node.type === 'text' ? (
+        <RichTextText text={node.text ?? ''} marks={node.marks ?? []} components={components} />
+    ) : Override ? (
+        <Override node={node}>
+            {children.map((child) => <Self node={child} components={components} />)}
+        </Override>
+    ) : Tag ? (
+        <Tag start={start}>{children.map((child) => <Self node={child} components={components} />)}</Tag>
+    ) : node.type === 'codeBlock' ? (
+        <pre><code class={language ? `language-${language}` : undefined}>{codeText}</code></pre>
+    ) : node.type === 'horizontalRule' ? (
+        <hr />
+    ) : node.type === 'hardBreak' ? (
+        <br />
+    ) : node.type === 'image' ? null : (
+        children.map((child) => <Self node={child} components={components} />)
+    )
+}

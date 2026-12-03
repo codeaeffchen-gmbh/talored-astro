@@ -1,0 +1,24 @@
+---
+/**
+ * Renders a rich text field (TipTap JSON). Every node and mark has a default
+ * element; override any of them by name:
+ *
+ *   <RichText content={entry.data.content.body} components={{ link: MyLink, heading: MyHeading }} />
+ *
+ * Node components get `node` and the rendered children as slot; mark components
+ * get `mark` and the marked text as slot. Internal links already carry the
+ * resolved URL in `mark.attrs.href`.
+ */
+import RichTextNode from './RichTextNode.astro';
+
+interface Props {
+    content: { type: 'doc'; content?: unknown[] } | null | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    components?: Record<string, any>;
+}
+
+const { content, components = {} } = Astro.props;
+const nodes = (content?.content ?? []) as Record<string, unknown>[];
+---
+
+{nodes.map((node) => <RichTextNode node={node} components={components} />)}

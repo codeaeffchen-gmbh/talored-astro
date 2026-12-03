@@ -1,0 +1,51 @@
+---
+import { getEntry } from 'astro:content';
+
+interface Props {
+    title: string;
+    locale: string;
+}
+
+const { title, locale } = Astro.props;
+const settings = await getEntry('settings', locale);
+const company = settings?.data.content.companyName ?? 'Bakery';
+const days: Record<string, string> = { mon: 'Mo', tue: 'Di', wed: 'Mi', thu: 'Do', fri: 'Fr', sat: 'Sa', sun: 'So' };
+---
+
+<html lang={locale}>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{title} · {company}</title>
+    </head>
+    <body>
+        <header><a href="/">{company}</a></header>
+        <main><slot /></main>
+        <footer>
+            <strong>{company}</strong>
+            {settings?.data.content.address && <p class="address">{settings.data.content.address}</p>}
+            {settings?.data.content.phone && <p>{settings.data.content.phone}</p>}
+            {settings && settings.data.content.openingHours.length > 0 && (
+                <table>
+                    <caption>Öffnungszeiten</caption>
+                    {settings.data.content.openingHours.map((row) => (
+                        <tr>
+                            <th>{days[row.day]}</th>
+                            <td>{row.from ?? ''}–{row.to ?? ''}</td>
+                        </tr>
+                    ))}
+                </table>
+            )}
+        </footer>
+    </body>
+</html>
+
+<style is:global>
+    body { margin: 0 auto; max-width: 64rem; padding: 1rem 1.5rem; font-family: system-ui, sans-serif; color: #3b2a1a; background: #fffaf3; }
+    header { padding: 1rem 0 2rem; font-weight: 700; font-size: 1.25rem; }
+    header a { color: inherit; text-decoration: none; }
+    footer { margin-top: 4rem; padding: 2rem 0; border-top: 1px solid #3b2a1a33; display: grid; gap: 0.5rem; }
+    .address { white-space: pre-line; }
+    caption { text-align: left; font-weight: 600; }
+    th { text-align: left; padding-right: 1rem; }
+</style>
