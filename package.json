@@ -35,6 +35,14 @@
       "types": "./dist/integration.d.ts",
       "default": "./dist/integration.js"
     },
+    "./space": {
+      "types": "./dist/space.d.ts",
+      "default": "./dist/space.js"
+    },
+    "./files": {
+      "types": "./dist/local.d.ts",
+      "default": "./dist/local.js"
+    },
     "./components": "./components/index.ts",
     "./components/*": "./components/*",
     "./package.json": "./package.json"

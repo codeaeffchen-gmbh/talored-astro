@@ -11,7 +11,8 @@
  * dimensions are rendered as they are.
  */
 import { Image } from 'astro:assets';
-import type { ResolvedAsset } from '../src/schema/infer.js';
+import type { ResolvedAsset } from '../dist/schema/infer.js';
+import { localAsset } from '../dist/local.js';
 
 interface Props {
     asset: ResolvedAsset | null | undefined;
@@ -36,6 +37,8 @@ const optimise = asset && asset.width && asset.height && asset.mimeType !== 'ima
 const ratio = asset?.width && asset?.height ? asset.height / asset.width : null;
 const finalWidth = width ?? asset?.width ?? undefined;
 const finalHeight = height ?? (width && ratio ? Math.round(width * ratio) : asset?.height ?? undefined);
+// Not optimised (SVGs, no dimensions): downloaded into the build, never linked from the CMS.
+const src = asset && !optimise ? await localAsset(asset) : null;
 ---
 
 {
@@ -51,6 +54,6 @@ const finalHeight = height ?? (width && ratio ? Math.round(width * ratio) : asse
                 {...rest}
             />
         ) : (
-            <img src={asset.url} alt={alt ?? asset.alt} width={finalWidth} height={finalHeight} class={className} style={styles} loading="lazy" {...rest} />
+            <img src={src} alt={alt ?? asset.alt} width={finalWidth} height={finalHeight} class={className} style={styles} loading="lazy" {...rest} />
         ))
 }

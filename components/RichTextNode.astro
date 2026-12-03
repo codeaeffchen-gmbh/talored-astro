@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import RichTextText from './RichTextText.astro';
+import { localAsset } from '../dist/local.js';
 
 interface Node {
     type: string;
@@ -37,7 +38,9 @@ const codeText = children.map((child) => child.text ?? '').join('');
 
 // Images: assets resolved by the loader (src, width, height, alt), optimised by astro:assets.
 const image = node.type === 'image' && typeof node.attrs?.src === 'string' ? node.attrs : null;
-const optimise = image && typeof image.width === 'number' && typeof image.height === 'number' && !String(image.src).includes('.svg?');
+const optimise = image && typeof image.width === 'number' && typeof image.height === 'number' && !/\.svg$/i.test(new URL(String(image.src), 'http://x').pathname);
+// Not optimised (SVGs, no dimensions): downloaded into the build, never linked from the CMS.
+const localSrc = image && !optimise ? await localAsset(String(image.src)) : null;
 ---
 
 {
@@ -60,7 +63,7 @@ const optimise = image && typeof image.width === 'number' && typeof image.height
             optimise ? (
                 <Image src={String(image.src)} alt={String(image.alt ?? '')} width={image.width as number} height={image.height as number} />
             ) : (
-                <img src={String(image.src)} alt={String(image.alt ?? '')} loading="lazy" />
+                <img src={localSrc} alt={String(image.alt ?? '')} loading="lazy" />
             )
         ) : null
     ) : (

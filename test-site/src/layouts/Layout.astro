@@ -1,26 +1,58 @@
 ---
 import { getEntry } from 'astro:content';
+import { languageLinks } from '@talored/astro';
+import { Seo } from '@talored/astro/components';
+import { space } from '@talored/astro/space';
+import config from '../../talored.config';
 
 interface Props {
-    title: string;
-    locale: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    entry: { data: any };
+    /** Locale of the page: on fallback pages the requested one, not the content's. */
+    locale?: string;
+    fallback?: boolean;
 }
 
-const { title, locale } = Astro.props;
+const { entry, fallback = false } = Astro.props;
+const locale = Astro.props.locale ?? entry.data.locale;
 const settings = await getEntry('settings', locale);
+const menu = await getEntry('mainMenu', locale);
+const languages = languageLinks(entry.data, { locale, locales: space.locales, base: import.meta.env.BASE_URL });
 const company = settings?.data.content.companyName ?? 'Bakery';
 const days: Record<string, string> = { mon: 'Mo', tue: 'Di', wed: 'Mi', thu: 'Do', fri: 'Fr', sat: 'Sa', sun: 'So' };
 ---
 
-<html lang={locale}>
+<html lang={entry.data.locale}>
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        {import.meta.env.TALORED_PREVIEW && <meta name="robots" content="noindex, nofollow" />}
-        <title>{title} · {company}</title>
+        <Seo entry={entry.data} config={config} locale={locale} fallback={fallback} titleTemplate={`%s · ${company}`} />
     </head>
     <body>
-        <header><a href="/">{company}</a></header>
+        <header>
+            <a href={import.meta.env.BASE_URL}>{company}</a>
+            {menu && (
+                <nav class="menu">
+                    <ul>
+                        {menu.data.content.items.map((item) => (
+                            <li>
+                                <a href={item.link?.href ?? undefined}>{item.label}</a>
+                                {item.children.length > 0 && (
+                                    <ul>{item.children.map((child) => <li><a href={child.link?.href ?? undefined}>{child.label}</a></li>)}</ul>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </nav>
+            )}
+            {languages.length > 1 && (
+                <nav class="languages" aria-label="Sprache">
+                    {languages.map((language) => (
+                        <a href={language.href} hreflang={language.locale} aria-current={language.current ? 'page' : undefined}>{language.locale.toUpperCase()}</a>
+                    ))}
+                </nav>
+            )}
+        </header>
         <main><slot /></main>
         <footer>
             <strong>{company}</strong>
@@ -43,8 +75,11 @@ const days: Record<string, string> = { mon: 'Mo', tue: 'Di', wed: 'Mi', thu: 'Do
 
 <style is:global>
     body { margin: 0 auto; max-width: 64rem; padding: 1rem 1.5rem; font-family: system-ui, sans-serif; color: #3b2a1a; background: #fffaf3; }
-    header { padding: 1rem 0 2rem; font-weight: 700; font-size: 1.25rem; }
-    header a { color: inherit; text-decoration: none; }
+    header { padding: 1rem 0 2rem; display: flex; gap: 2rem; align-items: baseline; }
+    header > a { color: inherit; text-decoration: none; font-weight: 700; font-size: 1.25rem; }
+    .menu ul { display: flex; gap: 1rem; list-style: none; margin: 0; padding: 0; }
+    .languages { margin-left: auto; display: flex; gap: 0.5rem; }
+    .languages [aria-current] { font-weight: 700; }
     footer { margin-top: 4rem; padding: 2rem 0; border-top: 1px solid #3b2a1a33; display: grid; gap: 0.5rem; }
     .address { white-space: pre-line; }
     caption { text-align: left; font-weight: 600; }

@@ -116,6 +116,8 @@ paths:
                     $ref: '#/components/responses/Forbidden'
                 '404':
                     $ref: '#/components/responses/NotFound'
+                '410':
+                    $ref: '#/components/responses/Gone'
                 '422':
                     $ref: '#/components/responses/ValidationFailed'
                 '429':
@@ -151,10 +153,72 @@ paths:
                     $ref: '#/components/responses/Forbidden'
                 '404':
                     $ref: '#/components/responses/NotFound'
+                '410':
+                    $ref: '#/components/responses/Gone'
                 '422':
                     $ref: '#/components/responses/ValidationFailed'
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
+    /v1/redirects:
+        get:
+            operationId: listRedirects
+            summary: Redirects of a pinned state, resolved for static output
+            description: |
+                Redirects are part of releases (concept 5.8): manual ones and the 301s the CMS adds
+                when a published page's URL changes. Same pinning rules as `/v1/entries`. Every
+                redirect is resolved for the pinned state: entry targets become the entry's URL,
+                chains are collapsed (A → B → C becomes A → C), redirects whose target is not part
+                of the state and redirects whose source is the URL of an entry in the state are
+                left out. Ordered by `from`. Not paginated.
+            parameters:
+                - $ref: '#/components/parameters/Release'
+                - $ref: '#/components/parameters/Revision'
+            responses:
+                '200':
+                    description: All redirects of the pinned state
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data, meta]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Redirect'
+                                    meta:
+                                        $ref: '#/components/schemas/Pin'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '410':
+                    $ref: '#/components/responses/Gone'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/health:
+        get:
+            operationId: health
+            summary: Health check for uptime monitoring (no token)
+            description: 200 while the API can answer (database reachable), 503 otherwise.
+            security: []
+            responses:
+                '200':
+                    description: The API is up
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Health'
+                '503':
+                    description: The API is up, but cannot reach the database
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Health'
     /v1/assets:
         get:
             operationId: listAssets
@@ -615,14 +679,14 @@ components:
         Release:
             name: release
             in: query
-            description: Release number of the space. 404 if it does not exist.
+            description: Release number of the space. 404 if it does not exist, 410 if it is older than the space's version retention (its state is no longer complete; the current release is always available).
             schema:
                 type: integer
                 minimum: 1
         Revision:
             name: revision
             in: query
-            description: Space revision (draft state). Preview tokens only. Not combinable with `release`.
+            description: Space revision (draft state). Preview tokens only. Not combinable with `release`. 410 if older than the space's version retention.
             schema:
                 type: integer
                 minimum: 1
@@ -663,6 +727,12 @@ components:
                 application/json:
                     schema:
                         $ref: '#/components/schemas/Error'
+        Gone:
+            description: The release or revision is older than the space's version retention, its state is no longer complete
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/Error'
         ValidationFailed:
             description: Invalid parameters or body
             content:
@@ -676,6 +746,13 @@ components:
                     schema:
                         $ref: '#/components/schemas/Error'
     schemas:
+        Health:
+            type: object
+            required: [status]
+            properties:
+                status:
+                    type: string
+                    enum: [ok, failing]
         Error:
             type: object
             required: [message]
@@ -706,12 +783,35 @@ components:
                     revision,
                     schemaVersion,
                     token,
+                    siteUrl,
+                    missingTranslations,
+                    hosting,
                 ]
             properties:
                 id:
                     type: string
                 name:
                     type: string
+                siteUrl:
+                    type: string
+                    nullable: true
+                    description: Public URL of the live site without a trailing slash (e.g. `https://example.com`), for canonical URLs, the sitemap and Open Graph. Null when not set in the space settings.
+                    example: https://example.com
+                missingTranslations:
+                    type: string
+                    enum: [notFound, defaultLocale]
+                    description: |
+                        What the site shows for a page that has no translation in a locale (concept 5.3).
+                        `notFound` (default): nothing is generated, the 404 page of that locale is shown.
+                        `defaultLocale`: the default-locale entry is also rendered at the URLs in its
+                        `fallbacks`; globals missing in a locale fall back to the default locale.
+                hosting:
+                    type: string
+                    enum: [apache, netlify, other]
+                    description: |
+                        How the host serves redirects and 404 pages (concept 5.3, 5.8). `apache`: `.htaccess`
+                        files (one per locale folder). `netlify`: `_redirects` (Netlify, Cloudflare Pages).
+                        `other`: only Astro's own redirect pages (meta refresh) and `404.html`.
                 defaultLocale:
                     type: string
                     example: de
@@ -781,6 +881,9 @@ components:
                     version,
                     schemaVersion,
                     updatedAt,
+                    system,
+                    translations,
+                    fallbacks,
                 ]
             properties:
                 id:
@@ -818,6 +921,62 @@ components:
                 updatedAt:
                     type: string
                     format: date-time
+                system:
+                    type: string
+                    nullable: true
+                    enum: [notFound, null]
+                    description: |
+                        System entries the CMS keeps per locale and editors cannot delete. `notFound`: the
+                        404 page of its locale (render it as `404.html` in the locale's folder, leave it out
+                        of the sitemap, `noindex`). Null for normal entries.
+                translations:
+                    type: array
+                    description: The other entries of the same translation group in this state (not the entry itself), ordered by locale. Use them for `hreflang` alternates and the language switcher; a locale that is missing here has no translation.
+                    items:
+                        $ref: '#/components/schemas/Translation'
+                fallbacks:
+                    type: array
+                    description: |
+                        Only when the space's `missingTranslations` is `defaultLocale`, and only on entries of
+                        the default locale: the enabled locales without a translation in this state, with the
+                        URL (computed by the CMS) at which this entry's content is also rendered for them.
+                        Empty otherwise.
+                    items:
+                        $ref: '#/components/schemas/Fallback'
+        Translation:
+            type: object
+            required: [locale, id, url]
+            properties:
+                locale:
+                    type: string
+                id:
+                    type: string
+                url:
+                    type: string
+                    nullable: true
+        Fallback:
+            type: object
+            required: [locale, url]
+            properties:
+                locale:
+                    type: string
+                url:
+                    type: string
+        Redirect:
+            type: object
+            required: [from, to, status]
+            properties:
+                from:
+                    type: string
+                    description: Site-relative source path, starting with `/`, no trailing slash (except `/`), including the locale prefix where there is one.
+                    example: /alte-seite
+                to:
+                    type: string
+                    description: Target, already resolved and with chains collapsed - a site-relative URL of an entry in this state (`/neue-seite#anchor`), or an external URL.
+                    example: /neue-seite
+                status:
+                    type: integer
+                    enum: [301, 302]
         Global:
             type: object
             required:

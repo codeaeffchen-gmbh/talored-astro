@@ -85,6 +85,8 @@ export function resolveField(
         case 'boolean':
             return typeof value === 'boolean' ? value : false;
         case 'date':
+        case 'time':
+            // No sensible empty value: null even when required (like asset, link).
             return typeof value === 'string' ? value : null;
         case 'select':
             return resolveSelect(field, value, context, path);

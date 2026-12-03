@@ -66,6 +66,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/redirects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redirects of a pinned state, resolved for static output
+         * @description Redirects are part of releases (concept 5.8): manual ones and the 301s the CMS adds
+         *     when a published page's URL changes. Same pinning rules as `/v1/entries`. Every
+         *     redirect is resolved for the pinned state: entry targets become the entry's URL,
+         *     chains are collapsed (A → B → C becomes A → C), redirects whose target is not part
+         *     of the state and redirects whose source is the URL of an entry in the state are
+         *     left out. Ordered by `from`. Not paginated.
+         */
+        get: operations["listRedirects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health check for uptime monitoring (no token)
+         * @description 200 while the API can answer (database reachable), 503 otherwise.
+         */
+        get: operations["health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets": {
         parameters: {
             query?: never;
@@ -236,6 +281,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Health: {
+            /** @enum {string} */
+            status: "ok" | "failing";
+        };
         Error: {
             message: string;
         };
@@ -248,6 +297,26 @@ export interface components {
         Space: {
             id: string;
             name: string;
+            /**
+             * @description Public URL of the live site without a trailing slash (e.g. `https://example.com`), for canonical URLs, the sitemap and Open Graph. Null when not set in the space settings.
+             * @example https://example.com
+             */
+            siteUrl: string | null;
+            /**
+             * @description What the site shows for a page that has no translation in a locale (concept 5.3).
+             *     `notFound` (default): nothing is generated, the 404 page of that locale is shown.
+             *     `defaultLocale`: the default-locale entry is also rendered at the URLs in its
+             *     `fallbacks`; globals missing in a locale fall back to the default locale.
+             * @enum {string}
+             */
+            missingTranslations: "notFound" | "defaultLocale";
+            /**
+             * @description How the host serves redirects and 404 pages (concept 5.3, 5.8). `apache`: `.htaccess`
+             *     files (one per locale folder). `netlify`: `_redirects` (Netlify, Cloudflare Pages).
+             *     `other`: only Astro's own redirect pages (meta refresh) and `404.html`.
+             * @enum {string}
+             */
+            hosting: "apache" | "netlify" | "other";
             /** @example de */
             defaultLocale: string;
             locales: string[];
@@ -298,6 +367,45 @@ export interface components {
             schemaVersion: number;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * @description System entries the CMS keeps per locale and editors cannot delete. `notFound`: the
+             *     404 page of its locale (render it as `404.html` in the locale's folder, leave it out
+             *     of the sitemap, `noindex`). Null for normal entries.
+             * @enum {string|null}
+             */
+            system: "notFound" | null;
+            /** @description The other entries of the same translation group in this state (not the entry itself), ordered by locale. Use them for `hreflang` alternates and the language switcher; a locale that is missing here has no translation. */
+            translations: components["schemas"]["Translation"][];
+            /**
+             * @description Only when the space's `missingTranslations` is `defaultLocale`, and only on entries of
+             *     the default locale: the enabled locales without a translation in this state, with the
+             *     URL (computed by the CMS) at which this entry's content is also rendered for them.
+             *     Empty otherwise.
+             */
+            fallbacks: components["schemas"]["Fallback"][];
+        };
+        Translation: {
+            locale: string;
+            id: string;
+            url: string | null;
+        };
+        Fallback: {
+            locale: string;
+            url: string;
+        };
+        Redirect: {
+            /**
+             * @description Site-relative source path, starting with `/`, no trailing slash (except `/`), including the locale prefix where there is one.
+             * @example /alte-seite
+             */
+            from: string;
+            /**
+             * @description Target, already resolved and with chains collapsed - a site-relative URL of an entry in this state (`/neue-seite#anchor`), or an external URL.
+             * @example /neue-seite
+             */
+            to: string;
+            /** @enum {integer} */
+            status: 301 | 302;
         };
         Global: {
             id: string;
@@ -459,6 +567,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The release or revision is older than the space's version retention, its state is no longer complete */
+        Gone: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Invalid parameters or body */
         ValidationFailed: {
             headers: {
@@ -479,9 +596,9 @@ export interface components {
         };
     };
     parameters: {
-        /** @description Release number of the space. 404 if it does not exist. */
+        /** @description Release number of the space. 404 if it does not exist, 410 if it is older than the space's version retention (its state is no longer complete; the current release is always available). */
         Release: number;
-        /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. */
+        /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. 410 if older than the space's version retention. */
         Revision: number;
         /** @description Only entries in this locale. */
         Locale: string;
@@ -528,9 +645,9 @@ export interface operations {
     listEntries: {
         parameters: {
             query?: {
-                /** @description Release number of the space. 404 if it does not exist. */
+                /** @description Release number of the space. 404 if it does not exist, 410 if it is older than the space's version retention (its state is no longer complete; the current release is always available). */
                 release?: components["parameters"]["Release"];
-                /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. */
+                /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. 410 if older than the space's version retention. */
                 revision?: components["parameters"]["Revision"];
                 /** @description Only entries of this content type. */
                 type?: string;
@@ -573,6 +690,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            410: components["responses"]["Gone"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -580,9 +698,9 @@ export interface operations {
     listGlobals: {
         parameters: {
             query?: {
-                /** @description Release number of the space. 404 if it does not exist. */
+                /** @description Release number of the space. 404 if it does not exist, 410 if it is older than the space's version retention (its state is no longer complete; the current release is always available). */
                 release?: components["parameters"]["Release"];
-                /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. */
+                /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. 410 if older than the space's version retention. */
                 revision?: components["parameters"]["Revision"];
                 /** @description Only entries in this locale. */
                 locale?: components["parameters"]["Locale"];
@@ -616,8 +734,72 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            410: components["responses"]["Gone"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listRedirects: {
+        parameters: {
+            query?: {
+                /** @description Release number of the space. 404 if it does not exist, 410 if it is older than the space's version retention (its state is no longer complete; the current release is always available). */
+                release?: components["parameters"]["Release"];
+                /** @description Space revision (draft state). Preview tokens only. Not combinable with `release`. 410 if older than the space's version retention. */
+                revision?: components["parameters"]["Revision"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All redirects of the pinned state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Redirect"][];
+                        meta: components["schemas"]["Pin"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            410: components["responses"]["Gone"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The API is up */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description The API is up, but cannot reach the database */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
         };
     };
     listAssets: {

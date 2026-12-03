@@ -34,6 +34,11 @@ export interface DateOptions extends BaseFieldOptions {
     default?: string;
 }
 
+export interface TimeOptions extends BaseFieldOptions {
+    /** `HH:MM`, 24 h */
+    default?: string;
+}
+
 export type SelectOption = string | { value: string; label?: string };
 
 export interface SelectOptions extends BaseFieldOptions {
@@ -113,6 +118,7 @@ export type RichTextField = { type: 'richtext' } & RichTextOptions;
 export type NumberField = { type: 'number' } & NumberOptions;
 export type BooleanField = { type: 'boolean' } & BooleanOptions;
 export type DateField = { type: 'date' } & DateOptions;
+export type TimeField = { type: 'time' } & TimeOptions;
 export type SelectField = { type: 'select' } & SelectOptions;
 export type AssetField = { type: 'asset' } & AssetOptions;
 export type LinkField = { type: 'link' } & LinkOptions;
@@ -128,6 +134,7 @@ export type Field =
     | NumberField
     | BooleanField
     | DateField
+    | TimeField
     | SelectField
     | AssetField
     | LinkField
@@ -167,7 +174,32 @@ export interface ContentTypeDefinition<
      * tree by drag and drop; the CMS computes the URLs.
      */
     tree?: boolean;
+    /**
+     * schema.org type `<Seo>` outputs for entries of this type (pushed to the CMS).
+     * Only for routable types.
+     */
+    structuredData?: StructuredDataType;
+    /**
+     * Your own JSON-LD for entries of this type, output by `<Seo>` next to the
+     * built-in data (e.g. `JobPosting`). Stays in the repo, never pushed.
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    jsonLd?: (entry: any, context: JsonLdContext) => JsonLdObject | JsonLdObject[] | null | undefined;
     fields: F;
+}
+
+export type StructuredDataType = 'BlogPosting' | 'Article' | 'NewsArticle';
+
+export type JsonLdObject = Record<string, unknown>;
+
+/** What a custom `jsonLd` mapping gets besides the entry. */
+export interface JsonLdContext {
+    /** Absolute URL of the page, or null when the site URL is unknown. */
+    url: string | null;
+    /** Absolute URL of a path of the site (adds the site URL and base), or null. */
+    absolute: (path: string | null | undefined) => string | null;
+    /** The site settings global of the page's locale, if the site has one. */
+    siteSettings: Record<string, unknown> | null;
 }
 
 export interface GlobalDefinition<
@@ -178,6 +210,10 @@ export interface GlobalDefinition<
     name: N;
     label?: string;
     description?: string;
+    /** A menu (`defineMenu()`): editors fill it in the CMS, the repo sets the depth. */
+    menu?: { maxDepth: number };
+    /** The structured site settings for JSON-LD (`defineSiteSettings()`). */
+    siteSettings?: boolean;
     fields: F;
 }
 
@@ -206,6 +242,9 @@ export interface SchemaJsonOwner {
     routable?: boolean;
     tree?: boolean;
     path?: string;
+    structuredData?: StructuredDataType;
+    menu?: { maxDepth: number };
+    siteSettings?: true;
     fields: Record<string, SchemaJsonField>;
 }
 

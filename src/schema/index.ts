@@ -4,7 +4,12 @@ export {
     defineContentType,
     defineGlobal,
     defineConfig,
+    defineMenu,
+    defineSiteSettings,
 } from './fields.js';
+export type { MenuDepth, MenuFields, MenuItemFields, SiteSettingsFields } from './fields.js';
+export { seoFields, seoField, contentFields } from './seo.js';
+export type { SeoFields } from './seo.js';
 export {
     toSchemaJson,
     collectBlocks,

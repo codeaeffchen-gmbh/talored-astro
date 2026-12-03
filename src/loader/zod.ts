@@ -7,6 +7,7 @@ import type {
     GlobalDefinition,
 } from '../schema/types.js';
 import type { InferEntry, InferGlobal, RichTextDoc } from '../schema/infer.js';
+import { contentFields } from '../schema/seo.js';
 
 /*
  * Zod schemas for the resolved data (after resolve.ts), built with Astro's own zod
@@ -91,6 +92,7 @@ export function fieldSchema(field: Field, blocks: Map<string, BlockDefinition>):
         case 'boolean':
             return z.boolean();
         case 'date':
+        case 'time':
             return field.default !== undefined ? z.string() : z.string().nullable();
         case 'select': {
             const values = field.options.map((option) =>
@@ -159,8 +161,12 @@ export function entrySchema<C extends ContentTypeDefinition>(
         translationGroup: z.string().nullable(),
         title: z.string(),
         slug: z.string(),
+        parent: z.string().nullable(),
         url: type.routable ? z.string() : z.null(),
-        content: fieldsSchema(type.fields, blocks),
+        content: fieldsSchema(contentFields(type), blocks),
+        system: z.enum(['notFound']).nullable(),
+        translations: z.array(z.object({ locale: z.string(), id: z.string(), url: z.string().nullable() })),
+        fallbacks: z.array(z.object({ locale: z.string(), url: z.string() })),
     }) as unknown as z.ZodType<InferEntry<C>>;
 }
 
@@ -171,6 +177,7 @@ export function globalSchema<G extends GlobalDefinition>(
     return z.object({
         ...entryBase,
         name: z.literal(global.name),
+        fallback: z.boolean(),
         content: fieldsSchema(global.fields, blocks),
     }) as unknown as z.ZodType<InferGlobal<G>>;
 }

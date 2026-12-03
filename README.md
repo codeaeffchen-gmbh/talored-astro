@@ -6,8 +6,9 @@ Astro integration for the Talored CMS: schema helpers, a Content Layer loader, `
 
 ```sh
 npm install @talored/astro
-npx talored init          # talored.config.ts, src/content.config.ts, astro.config.mjs (talored()
-                          # integration), routes, example block, .github/workflows/talored.yml
+npx talored init          # talored.config.ts (page tree, main menu, site settings), src/content.config.ts,
+                          # astro.config.mjs (talored() integration), routes, a layout with <Seo> and a
+                          # language switcher, src/pages/404.astro, example block, .github/workflows/talored.yml
 npx talored init --deploy=rsync   # … plus an example deploy job (rsync | ftp | hook)
 ```
 
@@ -48,9 +49,42 @@ export default defineConfig({
 
 Page trees: `defineContentType({ name: 'page', routable: true, tree: true, path: '/{slug}', … })`. Editors arrange the pages by drag and drop in the CMS; `{slug}` becomes the slugs of the parents and the page (`/leistungen/webdesign`), computed by the CMS like every URL.
 
-Field helpers: `f.text`, `f.textarea`, `f.richtext({ marks, nodes })`, `f.number`, `f.boolean`, `f.date`, `f.select({ options })`, `f.asset`, `f.link`, `f.group({ fields })`, `f.list({ fields })`, `f.blocks({ allowed })`, `f.reference({ to, multiple })`. Common options: `label`, `help`, `required`, `default`, `renamedFrom`.
+Field helpers: `f.text`, `f.textarea`, `f.richtext({ marks, nodes })`, `f.number`, `f.boolean`, `f.date`, `f.time` (`HH:MM`), `f.select({ options })`, `f.asset`, `f.link`, `f.group({ fields })`, `f.list({ fields })`, `f.blocks({ allowed })`, `f.reference({ to, multiple })`. Common options: `label`, `help`, `required`, `default`, `renamedFrom`.
 
 Blocks used in `f.blocks({ allowed: [...] })` are pushed automatically. Pass block definitions (not names) to `allowed` to get typed block data.
+
+### SEO fields, menus, site settings
+
+Every **routable** content type has SEO fields: the CMS adds them (`content.seo`: `title`, `description`, `image`, `noindex`, `canonical`), typed and resolved by the loader like your own fields. Don't define a field named `seo` on routable types; `schema push` doesn't send these fields either.
+
+```ts
+import { defineContentType, defineMenu, defineSiteSettings, f } from '@talored/astro/schema';
+
+// Blog posts get BlogPosting JSON-LD from <Seo>; `jsonLd` adds your own (never pushed).
+export const post = defineContentType({
+    name: 'blogPost', routable: true, path: '/blog/{slug}',
+    structuredData: 'BlogPosting',            // or 'Article', 'NewsArticle'
+    jsonLd: (entry, { url }) => null,         // e.g. a JobPosting for a `job` type
+    fields: { date: f.date({ required: true }), body: f.richtext() },
+});
+
+// A menu: items with label, link and children down to maxDepth (1–4). Editors fill it in
+// the CMS ("Fill from page tree"); `itemFields` adds fields to every item.
+export const mainMenu = defineMenu({ name: 'mainMenu', label: 'Main navigation', maxDepth: 2 });
+
+// Structured site settings (name, type, logo, default social image, phone, email, address,
+// geo, opening hours, social profiles, price range) for JSON-LD. One per site.
+export const settings = defineSiteSettings({ businessTypes: ['Bakery'], fields: { claim: f.text() } });
+```
+
+Menu items render like any list; links are resolved (`item.link.href`):
+
+```astro
+---
+const menu = await getEntry('mainMenu', locale);
+---
+<ul>{menu?.data.content.items.map((item) => <li><a href={item.link?.href}>{item.label}</a></li>)}</ul>
+```
 
 ## CLI
 
@@ -73,7 +107,7 @@ import config from '../talored.config';
 export const collections = taloredCollections(config);
 ```
 
-One collection per content type (entry ID as ID) and per global (locale as ID). `entry.data` has `id`, `type`, `locale`, `title`, `slug`, `parent` (page trees), `url` (computed by the CMS), `content` (your fields, typed), `version`, `schemaVersion`, `updatedAt`.
+One collection per content type (entry ID as ID) and per global (locale as ID). `entry.data` has `id`, `type`, `locale`, `title`, `slug`, `parent` (page trees), `url` (computed by the CMS), `content` (your fields, typed; plus `seo` on routable types), `system` (`'notFound'` for the 404 pages), `translations` (the other languages of the entry: `{ locale, id, url }`), `fallbacks` (see *Languages*), `version`, `schemaVersion`, `updatedAt`. Globals have `fallback: true` when they stand in for a missing language.
 
 ```astro
 ---
@@ -94,6 +128,60 @@ const { page } = Astro.props;
 ```
 
 For other routes use `routeParams(entry.data.url, '/blog/[slug]')` (returns `null` for URLs that don't fit the route). URLs are only computed by the CMS; never build them yourself.
+
+### Languages
+
+One entry per language (concept 5.3); URLs come from the CMS: no prefix for the default language, `/en/…` for the others. `taloredPaths()` makes one page per entry and language:
+
+```astro
+---
+// src/pages/[...slug].astro
+import { getCollection } from 'astro:content';
+import { taloredPaths } from '@talored/astro';
+
+export async function getStaticPaths() {
+    // notFoundPage: /404 is src/pages/404.astro (see Build output)
+    return taloredPaths(await getCollection('page'), undefined, { notFoundPage: true });
+}
+
+const { entry, locale, fallback } = Astro.props;
+---
+```
+
+For a route like `/blog/[slug]`: `taloredPaths(posts, '/blog/[slug]')`.
+
+- **Missing translations:** by default a page simply doesn't exist in that language (404). With *fall back to the default language* in the space settings, the default-language entry lists the missing languages in `entry.data.fallbacks`, and `taloredPaths()` renders it there too (`fallback: true`, `locale` = the requested language; `<Seo>` points the canonical at the original). Globals missing in a language then come from the default language.
+- **Language switcher:** `languageLinks(entry.data, { locale, locales: space.locales, base: import.meta.env.BASE_URL })` lists only the languages the page exists in (`{ locale, href, current, fallback }`).
+- **`hreflang`:** `<Seo>` adds the alternates (incl. `x-default`); `hreflangLinks()` returns them for your own use.
+- **The space:** `import { space } from '@talored/astro/space'` gives `defaultLocale`, `locales`, `siteUrl`, `missingTranslations`, `hosting` and `preview` (read by the `talored()` integration when Astro starts).
+
+### `<Seo>`
+
+```astro
+---
+// src/layouts/Layout.astro
+import { Seo } from '@talored/astro/components';
+import config from '../../talored.config';
+const { entry, locale, fallback } = Astro.props;
+---
+<html lang={entry.data.locale}>
+    <head>
+        <meta charset="utf-8" />
+        <Seo entry={entry.data} config={config} locale={locale} fallback={fallback} />
+    </head>
+```
+
+It renders `<title>` (`content.seo.title`, else `"<title> · <site name>"`; change with `titleTemplate`), the description, canonical (`content.seo.canonical`, else the page), `robots` (`noindex` from the CMS, 404 pages, always for previews), `hreflang` alternates, Open Graph and Twitter tags (image: `content.seo.image`, else the site settings' default image, optimised by astro:assets) and JSON-LD:
+
+| JSON-LD | When |
+|---|---|
+| `Organization` / `LocalBusiness` (or the subtype picked in the CMS) | homepage, from the site settings (address, geo, opening hours, social profiles, logo, …) |
+| `WebSite` | homepage |
+| `BreadcrumbList` | pages with parents (page trees) |
+| `BlogPosting` / `Article` / `NewsArticle` | content types with `structuredData` |
+| your own | `jsonLd` of the content type, or the `jsonLd` prop |
+
+Absolute URLs use the site URL from the space settings of the CMS (or Astro's `site`; the integration sets `site` from the CMS when it is empty).
 
 ### What the loader adds
 
@@ -143,7 +231,18 @@ import { TaloredImage } from '@talored/astro/components';
 <TaloredImage asset={hero.image} widths={[640, 1280]} sizes="100vw" class="cover" />
 ```
 
-`<TaloredImage>` uses the alt text from the asset library (override with `alt`) and the focal point as `object-position`, so crops with `object-fit: cover` keep the subject in view. SVGs are rendered as they are. Rich text images are optimised the same way by `<RichText>`.
+`<TaloredImage>` uses the alt text from the asset library (override with `alt`) and the focal point as `object-position`, so crops with `object-fit: cover` keep the subject in view. Rich text images are optimised the same way by `<RichText>`.
+
+Files astro:assets doesn't optimise (SVGs, images without dimensions, PDFs) are **downloaded at build time** into `dist/_talored/<name>.<content hash>.<ext>`: `<TaloredImage>`, `<RichText>` and `<Seo>` do it themselves; for your own links use `localAsset()`:
+
+```astro
+---
+import { localAsset } from '@talored/astro/files';
+---
+<a href={await localAsset(entry.data.content.brochure)}>Download</a>
+```
+
+Never render `asset.url` directly: it is a signed file URL of the CMS. The build warns about every file in `dist/` that mentions the CMS host (`findCmsUrls()` from `@talored/astro/integration` does the same check for tests).
 
 This needs the CMS host in `image.remotePatterns`: the integration does it.
 
@@ -154,6 +253,18 @@ import talored from '@talored/astro/integration';
 
 export default defineConfig({ integrations: [talored()] });
 ```
+
+### Build output
+
+When the build is done, the integration writes (never replacing your own files; its own files and blocks are marked *Generated by @talored/astro*):
+
+- **404 pages per language:** the CMS keeps a 404 page per language (`system: 'notFound'`, editable, can't be deleted). They are built like other pages and moved to `/404.html`, `/en/404.html`. `npx talored init` scaffolds `src/pages/404.astro` for the default language (so `astro dev` shows it too).
+- **Redirects** of the build's content state (`GET /v1/redirects`: manual ones and the 301s the CMS adds when a published page's URL changes), depending on the space's *hosting* setting (or `talored({ hosting })`):
+  - `apache` (default): rules in `.htaccess` (mod_rewrite, query string sources included), plus `ErrorDocument 404` in `/.htaccess` and in each language folder (`/en/.htaccess` → `/en/404.html`).
+  - `netlify`: `_redirects` (Netlify, Cloudflare Pages) with a 404 rule per language folder.
+  - `other`: only the redirect pages below; configure 404 pages on the server (nginx: `error_page 404 /404.html;`, see the deploy docs).
+  - Always: a redirect page (meta refresh, `noindex`) per redirect as a fallback for hosts that support neither. Sources that are pages of the site are skipped.
+- **`sitemap.xml`** with `hreflang` alternates (production builds; no `noindex` pages, no 404 pages, no pages with another canonical URL) and **`robots.txt`** pointing to it. Preview builds get `Disallow: /` instead. Turn either off with `talored({ sitemap: false, robots: false })`.
 
 For preview builds (`TALORED_TARGET=preview`, set by the reusable workflow) the integration also sets `base: '/_preview'`, `import.meta.env.TALORED_PREVIEW` (render `<meta name="robots" content="noindex">` with it) and writes `noindex` headers into `dist/` ([deploy docs](docs/deploy.md#preview-builds-_preview)).
 

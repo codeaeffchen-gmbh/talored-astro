@@ -1,3 +1,4 @@
+import type { SeoFields } from './seo.js';
 import type {
     BlockDefinition,
     ContentTypeDefinition,
@@ -113,7 +114,7 @@ export type InferField<F extends Field> = F extends { type: 'text' | 'textarea' 
         ? NonNullWhen<F, number>
         : F extends { type: 'boolean' }
           ? boolean
-          : F extends { type: 'date' }
+          : F extends { type: 'date' | 'time' }
             ? HasDefault<F> extends true
                 ? string
                 : string | null
@@ -137,6 +138,26 @@ export type InferFields<F extends Fields> = {
     [K in keyof F]: InferField<F[K]>;
 };
 
+/** `content.seo` of routable content types (added by the CMS). */
+export type SeoData = InferFields<SeoFields>;
+
+/** Another entry of the same translation group in this build (`entry.data.translations`). */
+export interface TranslationData {
+    locale: string;
+    id: string;
+    /** Route path like `entry.data.url` (no base); null when it has no URL in this state. */
+    url: string | null;
+}
+
+/**
+ * A locale without a translation, at whose URL this (default-locale) entry is
+ * rendered too (space setting "fall back to the default language").
+ */
+export interface FallbackData {
+    locale: string;
+    url: string;
+}
+
 /** `entry.data` of a content type collection. */
 export interface EntryData<
     N extends string = string,
@@ -149,9 +170,17 @@ export interface EntryData<
     translationGroup: string | null;
     title: string;
     slug: string;
+    /** Parent entry ID (page trees); null at the top level and for other types. */
+    parent: string | null;
     /** Computed by the CMS. Always set for routable types. */
     url: R extends true ? string : null;
-    content: InferFields<F>;
+    content: R extends true ? InferFields<F> & { seo: SeoData } : InferFields<F>;
+    /** `notFound`: the 404 page of its locale (build it as `404.html`, never index it). */
+    system: 'notFound' | null;
+    /** The other translations in this build, ordered by locale. */
+    translations: TranslationData[];
+    /** Only default-locale entries, only with the fallback setting: extra URLs to render this entry at. */
+    fallbacks: FallbackData[];
     version: number;
     schemaVersion: number;
     updatedAt: Date;
@@ -161,7 +190,10 @@ export interface EntryData<
 export interface GlobalData<N extends string = string, F extends Fields = Fields> {
     id: string;
     name: N;
+    /** Locale of the content: the default locale when this is a fallback. */
     locale: string;
+    /** No global in this locale: the default locale's is used (space setting "fall back to the default language"). */
+    fallback: boolean;
     content: InferFields<F>;
     version: number;
     schemaVersion: number;

@@ -1,6 +1,6 @@
 # Talored test site
 
-Astro site for testing `@talored/astro` (the package in the repo root): its schemas are pushed to the local CMS and its pages are built from CMS content. Schema: `talored.config.ts` (blocks `hero`, `richText`, `faq`; content types `page`, `blogPost`, `teamMember`; global `settings`). The CMS (app repo) seeds the same schema from `database/seeders/data/bakery-schema.json`; regenerate it with `npx talored schema print` here.
+Astro site for testing `@talored/astro` (the package in the repo root): its schemas are pushed to the local CMS and its pages are built from CMS content. Schema: `talored.config.ts` (blocks `hero`, `richText`, `faq`; content types `page`, `blogPost`, `teamMember`; globals `settings`, `mainMenu` (`defineMenu`) and `site` (`defineSiteSettings`)). The CMS (app repo) seeds the same schema from `database/seeders/data/bakery-schema.json`; regenerate it with `npx talored schema print` here.
 
 ## Setup
 
@@ -28,7 +28,7 @@ npm run preview
 
 ## Without the CMS
 
-`scripts/mock-api.mjs` is a small stand-in for the Delivery API (tokens `mock-delivery` and `mock-preview`).
+`scripts/mock-api.mjs` is a small stand-in for the Delivery API (tokens `mock-delivery` and `mock-preview`): German and English (home page and 404 page translated, the rest falls back to German), a main menu, site settings and two redirects. `build:mock` checks the pages, `<Seo>` output, 404 pages, `.htaccess`, sitemap and robots.txt.
 
 ```sh
 npm run build:mock             # builds with both tokens and checks the output

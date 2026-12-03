@@ -16,6 +16,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { findCmsUrls } from '@talored/astro/integration';
 
 const phase = process.argv[2];
 const apiUrl = process.env.TALORED_API_URL ?? 'http://127.0.0.1:8000';
@@ -46,6 +47,11 @@ function build(token, target = 'production') {
     });
 }
 
+const leaks = () => {
+    const found = findCmsUrls('dist', apiUrl);
+    if (found.length > 0) console.error(`  CMS URLs in: ${found.join(', ')}`);
+    return found;
+};
 const read = (file) => (existsSync(`dist/${file}`) ? readFileSync(`dist/${file}`, 'utf8') : null);
 const check = (label, condition) => {
     console.log(`${condition ? 'ok  ' : 'FAIL'} ${label}`);
@@ -61,6 +67,7 @@ if (phase === 'initial') {
     check('preview: draft-only blog post', read('blog/sonntagsbroetchen/index.html') !== null);
     check('preview: draft subpage in the page tree', read('ueber-uns/team/index.html') !== null);
     check('preview: links point into /_preview/', previewHome.includes('href="/_preview/ueber-uns"'));
+    check('preview: no file links to the CMS', leaks().length === 0);
     check('preview: noindex (meta tag and headers)', previewHome.includes('name="robots" content="noindex') && (read('.htaccess') ?? '').includes('noindex'));
 
     // A fresh store for the delivery builds of the next phases.
@@ -73,18 +80,21 @@ if (phase === 'initial') {
     check('delivery: no draft-only post', read('blog/sonntagsbroetchen/index.html') === null);
     check('delivery: settings global in the layout', home.includes('Bäckerei Brotzeit'));
     check('delivery: hero image downloaded and optimised', /<img[^>]+src="\/_astro\/[^"]+\.webp"[^>]*alt="Frisches Sauerteigbrot/.test(home));
-    check('delivery: no draft subpage, no noindex', read('ueber-uns/team/index.html') === null && !home.includes('noindex') && read('.htaccess') === null);
+    check('delivery: no file links to the CMS', leaks().length === 0);
+    check('delivery: no draft subpage, no noindex', read('ueber-uns/team/index.html') === null && !home.includes('noindex') && !(read('.htaccess') ?? '').includes('noindex'));
 } else if (phase === 'published') {
     const log = await build(tokens.delivery);
     check('release 2: full sync (a new entry)', /release 2: \d+ entries/.test(log) && !log.includes('incremental sync'));
     check('release 2: published headline', (read('index.html') ?? '').includes('jetzt auch sonntags'));
     check('release 2: new blog post', read('blog/sonntagsbroetchen/index.html') !== null);
     check('release 2: subpage at its tree URL', (read('ueber-uns/team/index.html') ?? '').includes('Wer hier backt'));
+    check('release 2: no file links to the CMS', leaks().length === 0);
 } else if (phase === 'incremental') {
     const log = await build(tokens.delivery);
     check('release 3: incremental sync', /release 3: incremental sync/.test(log));
     check('release 3: changed page updated', (read('ueber-uns/index.html') ?? '').includes('Unsere Geschichte seit 1987'));
     check('release 3: unchanged pages still built', (read('index.html') ?? '').includes('jetzt auch sonntags') && read('blog/sonntagsbroetchen/index.html') !== null);
+    check('release 3: no file links to the CMS', leaks().length === 0);
 } else {
     console.error('Usage: node scripts/cms-build.mjs initial|published|incremental');
     process.exit(2);

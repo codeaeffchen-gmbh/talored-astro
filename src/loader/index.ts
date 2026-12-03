@@ -11,7 +11,7 @@ import type {
     TaloredConfig,
 } from '../schema/types.js';
 import { resolveFields, type IndexedEntry } from './resolve.js';
-import type { ApiEntry, ApiGlobal } from '../api/client.js';
+import type { ApiEntry, ApiGlobal, ApiSpace } from '../api/client.js';
 import type { SnapshotOptions } from './snapshot.js';
 import {
     configDigest,
@@ -25,8 +25,10 @@ import {
 } from './sync.js';
 import { entrySchema, globalSchema } from './zod.js';
 import { collectAssetIds, fetchAssets } from './assets.js';
+import { contentFields } from '../schema/seo.js';
+import { manifestEntry, writeManifest, type ManifestEntry } from './manifest.js';
 
-export { getSnapshot, fetchSnapshot, fetchDelta, resolvePin, clearSnapshotCache } from './snapshot.js';
+export { getSnapshot, getSpace, fetchSnapshot, fetchDelta, fetchRedirects, resolvePin, clearSnapshotCache } from './snapshot.js';
 export type { Snapshot, SnapshotOptions, Pin, Delta } from './snapshot.js';
 export { planSync, readSyncState, SYNC_META_KEY } from './sync.js';
 export type { SyncPlan, SyncState } from './sync.js';
@@ -34,6 +36,8 @@ export { resolveFields, withBase } from './resolve.js';
 export { collectAssetIds, fetchAssets, clearAssetCache } from './assets.js';
 export type { ResolveContext, IndexedEntry } from './resolve.js';
 export { TaloredApiError } from '../api/client.js';
+export { readManifest, manifestDir } from './manifest.js';
+export type { ManifestEntry } from './manifest.js';
 
 export interface LoaderOptions {
     /** Default: TALORED_API_URL */
@@ -240,29 +244,41 @@ function contentTypeLoader(
                 entries = sync.delta.changed;
             }
 
+            const fields = contentFields(type);
             const mine = entries.filter((item) => item.type === type.name);
             const ids = new Set<string>();
 
-            for (const entry of mine) collectAssetIds(type.fields, entry.content, blocks, ids);
+            for (const entry of mine) collectAssetIds(fields, entry.content, blocks, ids);
 
             const assets = ids.size > 0 ? await fetchAssets(snapshotOptions(options, context), ids) : new Map();
 
             for (const entry of mine) {
-                const content = resolveFields(type.fields, entry.content, {
+                const warn = warnFor(entry.id);
+
+                // A page whose parent is not part of this state (e.g. a draft under a deleted page) has no URL.
+                if (type.routable && entry.url === null) {
+                    warn(`${type.name} "${entry.title}" (${entry.id}) has no URL in this build (its parent page is not part of it); skipped.`);
+                    context.store.delete?.(entry.id);
+                    continue;
+                }
+
+                const content = resolveFields(fields, entry.content, {
                     index,
                     blocks,
                     assets,
                     base: context.config.base,
                     label: `${type.name} "${entry.title}" (${entry.id})`,
-                    warn: warnFor(entry.id),
+                    warn,
                 });
-                const raw = { ...entry, content };
+                const raw = withEntryDefaults(entry, content);
                 const data = await context.parseData({ id: entry.id, data: raw });
 
                 context.store.set({ id: entry.id, data, digest: context.generateDigest(raw) });
             }
 
             if (sync.mode !== 'full') relog(context, warnings, new Set(mine.map((entry) => entry.id)));
+
+            if (type.routable) storeManifest(context, type.name);
 
             writeSyncState(context.meta, nextState(sync, warnings));
         },
@@ -293,6 +309,8 @@ function globalLoader(
             const warnings: Record<string, string[]> = {};
             const warnFor = warningCollector(context, warnings);
 
+            const space = sync.mode === 'full' ? sync.snapshot.space : sync.delta.space;
+
             context.store.clear();
 
             const mine = all.filter((candidate) => candidate.name === global.name);
@@ -302,19 +320,19 @@ function globalLoader(
 
             const assets = ids.size > 0 ? await fetchAssets(snapshotOptions(options, context), ids) : new Map();
 
-            for (const item of mine) {
-                const content = resolveFields(global.fields, item.content, {
+            for (const item of withGlobalFallbacks(mine, space)) {
+                const content = resolveFields(global.fields, item.global.content, {
                     index,
                     blocks,
                     assets,
                     base: context.config.base,
-                    label: `global ${global.name} (${item.locale})`,
-                    warn: warnFor(item.locale),
+                    label: `global ${global.name} (${item.id})`,
+                    warn: warnFor(item.id),
                 });
-                const raw = { ...item, content };
-                const data = await context.parseData({ id: item.locale, data: raw });
+                const raw = { ...item.global, fallback: item.id !== item.global.locale, content };
+                const data = await context.parseData({ id: item.id, data: raw });
 
-                context.store.set({ id: item.locale, data, digest: context.generateDigest(raw) });
+                context.store.set({ id: item.id, data, digest: context.generateDigest(raw) });
             }
 
             writeSyncState(context.meta, nextState(sync, warnings));
@@ -322,3 +340,62 @@ function globalLoader(
     };
 }
 
+
+/**
+ * Fields newer CMS versions send (M4: system pages, translations, fallbacks);
+ * an older CMS leaves them out, so they get their empty values here.
+ */
+function withEntryDefaults(entry: ApiEntry, content: Record<string, unknown>): Record<string, unknown> {
+    const partial = entry as Partial<ApiEntry>;
+
+    return {
+        ...entry,
+        parent: partial.parent ?? null,
+        system: partial.system ?? null,
+        translations: partial.translations ?? [],
+        fallbacks: partial.fallbacks ?? [],
+        content,
+    };
+}
+
+/**
+ * Globals by collection ID (locale). With `missingTranslations: defaultLocale`,
+ * every enabled locale without its own global gets the default locale's
+ * (`fallback: true`; `locale` stays the language of the content).
+ */
+export function withGlobalFallbacks(
+    globals: ApiGlobal[],
+    space: Pick<ApiSpace, 'defaultLocale' | 'locales'> & { missingTranslations?: ApiSpace['missingTranslations'] },
+): { id: string; global: ApiGlobal }[] {
+    const result = globals.map((global) => ({ id: global.locale, global }));
+
+    if (space.missingTranslations !== 'defaultLocale') return result;
+
+    const fallback = globals.find((global) => global.locale === space.defaultLocale);
+
+    if (!fallback) return result;
+
+    for (const locale of space.locales) {
+        if (!globals.some((global) => global.locale === locale)) result.push({ id: locale, global: fallback });
+    }
+
+    return result;
+}
+
+/** Writes what the build output (sitemap, 404 pages) needs about this collection's pages. */
+function storeManifest(context: LoaderContext, collection: string): void {
+    const store = context.store as Partial<Pick<LoaderContext['store'], 'values'>>;
+    const cacheDir = (context.config as { cacheDir?: URL } | undefined)?.cacheDir;
+
+    if (typeof store.values !== 'function' || !cacheDir) return;
+
+    const pages: ManifestEntry[] = [];
+
+    for (const item of store.values()) {
+        const page = manifestEntry(item.data as Record<string, unknown>);
+
+        if (page) pages.push(page);
+    }
+
+    writeManifest(fileURLToPath(cacheDir), collection, pages);
+}

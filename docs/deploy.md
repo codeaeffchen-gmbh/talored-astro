@@ -155,6 +155,27 @@ The host builds or pulls the site itself. The CMS shows *Live* when the hook was
         run: curl --fail --silent --show-error -X POST "$DEPLOY_HOOK_URL"
 ```
 
+## Redirects and 404 pages on the host
+
+Static sites can't send a 301 or a 404 status themselves; the host has to. The `talored()` integration writes the files for it into `dist/` on every build (set the host type in the CMS: *Space settings → Hosting*, or `talored({ hosting })`):
+
+| Hosting | What the build writes | What you do |
+|---|---|---|
+| **Apache** (typical shared hosting, default) | `/.htaccess` with `ErrorDocument 404 /404.html` and the redirects as `mod_rewrite` rules (real 301/302), `/<locale>/.htaccess` with the 404 page of that language | Nothing, if `.htaccess` files are allowed (`AllowOverride All`, or at least `FileInfo`). The deploy must upload dotfiles (rsync and lftp do). |
+| **Netlify, Cloudflare Pages** | `_redirects` with the redirects and a 404 rule per language folder | Nothing. Cloudflare Pages finds the nearest `404.html` itself and ignores the 404 rules. |
+| **nginx** (VPS, `other`) | only `404.html` per language and redirect pages | Add the 404 pages to the server config (below). Redirects work as meta refresh pages (search engines follow them, but a real 301 is better: add them as `return 301` rules if you can). |
+
+`.htaccess` / `_redirects` keep your own lines: ours are in a block between `# BEGIN Talored` and `# END Talored` (put first, so the redirects run before your own rewrite rules) and are replaced on every build. Every build also writes a redirect page (meta refresh, `noindex`) for each redirect, so a redirect works on any host; on Apache and Netlify the server rule answers first.
+
+nginx example:
+
+```nginx
+location /en/ { error_page 404 /en/404.html; }
+error_page 404 /404.html;
+```
+
+Production builds also get `sitemap.xml` (with `hreflang`) and `robots.txt`; preview builds get a `robots.txt` with `Disallow: /`. A `robots.txt` or `sitemap.xml` of your own (in `public/`) is kept.
+
 ## Without GitHub Actions
 
 Hosts that build themselves (Netlify, Cloudflare Pages, Coolify, …) can be connected in the CMS with a **build hook URL** instead of the GitHub App. The CMS posts `target`, `content_version`, `build_id` and a signed `callback_url`; set `TALORED_RELEASE` / `TALORED_REVISION` from `content_version` in the build, and call the callback at the end (`curl -X POST "$CALLBACK_URL"`, optional `-d status=failed`). Details: `docs/builds.md` in the app repo.

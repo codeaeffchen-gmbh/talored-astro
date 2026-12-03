@@ -1,0 +1,117 @@
+---
+/**
+ * Everything a page needs for search engines and sharing (concept 5.5): title,
+ * description, canonical, robots (`noindex` from the CMS, 404 pages, previews),
+ * `hreflang` alternates, Open Graph / Twitter and JSON-LD (`Organization` /
+ * `LocalBusiness` and `WebSite` on the homepage from the site settings,
+ * `BreadcrumbList` for page trees, `BlogPosting` / `Article` for content types
+ * with `structuredData`, plus the type's own `jsonLd` mapping).
+ *
+ *   <Seo entry={entry.data} config={config} locale={locale} fallback={fallback} />
+ *
+ * Put it in `<head>`. Needs the `talored()` integration. Images (the entry's SEO
+ * image, else the site settings' default image) are optimised by astro:assets,
+ * so the live site never links to the CMS.
+ */
+import { getEntry } from 'astro:content';
+import { getImage } from 'astro:assets';
+import { jsonLdScript, seoTags, type SeoEntryData, type SeoImage, type SiteSettingsData } from '../dist/seo.js';
+import { absoluteUrl } from '../dist/pages.js';
+import { space } from '../dist/space.js';
+import { localAsset } from '../dist/local.js';
+import { isRemote } from '../dist/files.js';
+import type { ResolvedAsset } from '../dist/schema/infer.js';
+import type { JsonLdObject, TaloredConfig } from '../dist/schema/types.js';
+
+interface Props {
+    /** `entry.data` of a routable content type. */
+    entry: SeoEntryData;
+    /** Your `talored.config.ts`: site settings, `structuredData` and `jsonLd` of the content type. */
+    config?: TaloredConfig;
+    /** Locale of the page (from `taloredPaths()`); differs from the entry's on fallback pages. */
+    locale?: string;
+    fallback?: boolean;
+    title?: string;
+    /** `%s · Bakery`. Default: `%s · <site name>`. */
+    titleTemplate?: string;
+    description?: string;
+    image?: ResolvedAsset | null;
+    /** More JSON-LD objects for this page. */
+    jsonLd?: JsonLdObject[];
+}
+
+const { entry, config, fallback = false, title, titleTemplate, description, jsonLd = [] } = Astro.props;
+const locale = Astro.props.locale ?? entry.locale;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const load = getEntry as (collection: string, id: string) => Promise<{ data: any } | undefined>;
+
+const settingsGlobal = config?.globals?.find((global) => global.siteSettings);
+const settingsEntry = settingsGlobal ? await load(settingsGlobal.name, locale) : undefined;
+const settings = (settingsEntry?.data.content ?? null) as (SiteSettingsData & { logo?: ResolvedAsset | null; defaultImage?: ResolvedAsset | null }) | null;
+
+const type = config?.contentTypes.find((candidate) => candidate.name === entry.type);
+
+// Parent pages, top first (page trees).
+const ancestors: { title: string; url: string | null }[] = [];
+for (let parent = entry.parent ?? null, depth = 0; parent && depth < 16; depth++) {
+    const found = await load(entry.type, parent);
+    if (!found) break;
+    ancestors.unshift({ title: found.data.title, url: found.data.url });
+    parent = found.data.parent ?? null;
+}
+
+// Images become files of the site: optimised by astro:assets, or (SVGs, images
+// without dimensions) downloaded as they are. Never a link to the CMS.
+async function optimised(asset: ResolvedAsset | null | undefined, width: number): Promise<SeoImage | null> {
+    if (!asset || !asset.mimeType.startsWith('image/')) return null;
+    if (asset.mimeType === 'image/svg+xml' || !asset.width || !asset.height) {
+        return { src: await localAsset(asset), width: asset.width, height: asset.height, alt: asset.alt };
+    }
+
+    const finalWidth = Math.min(width, asset.width);
+    const finalHeight = Math.round((finalWidth * asset.height) / asset.width);
+    const image = await getImage({ src: asset.url, width: finalWidth, height: finalHeight, format: 'jpg' });
+    // astro:assets leaves remote images it may not optimise (e.g. no remotePatterns) as they are.
+    const src = isRemote(image.src) ? await localAsset(asset) : image.src;
+
+    return { src, width: finalWidth, height: finalHeight, alt: asset.alt };
+}
+
+const seoContent = (entry.content as { seo?: { image?: ResolvedAsset | null } }).seo;
+const image = await optimised(Astro.props.image ?? seoContent?.image ?? settings?.defaultImage, 1200);
+const defaultImage = await optimised(settings?.defaultImage, 1200);
+const logo = await optimised(settings?.logo, 512);
+const site = space.siteUrl ?? (Astro.site ? String(Astro.site) : null);
+const base = import.meta.env.BASE_URL;
+const absolute = (path: string | null | undefined) => absoluteUrl(path, { site, base });
+const custom = type?.jsonLd?.(entry, { url: absolute(entry.url), absolute, siteSettings: settings as Record<string, unknown> | null });
+
+const tags = seoTags({
+    entry,
+    locale,
+    fallback,
+    site,
+    base,
+    defaultLocale: space.defaultLocale,
+    preview: space.preview,
+    title,
+    titleTemplate,
+    description,
+    image,
+    logo,
+    defaultImage,
+    siteSettings: settings,
+    ancestors,
+    structuredData: type?.structuredData ?? null,
+    jsonLd: [...(custom ? (Array.isArray(custom) ? custom : [custom]) : []), ...jsonLd],
+});
+---
+
+<title>{tags.title}</title>
+{tags.description && <meta name="description" content={tags.description} />}
+{tags.robots && <meta name="robots" content={tags.robots} />}
+{tags.canonical && <link rel="canonical" href={tags.canonical} />}
+{tags.alternates.map((link) => <link rel="alternate" hreflang={link.hreflang} href={link.href} />)}
+{tags.openGraph.map((meta) => <meta property={meta.property} content={meta.content} />)}
+{tags.twitter.map((meta) => <meta name={meta.name} content={meta.content} />)}
+{tags.jsonLd.length > 0 && <script type="application/ld+json" set:html={jsonLdScript(tags.jsonLd.length === 1 ? tags.jsonLd[0]! : tags.jsonLd)} />}

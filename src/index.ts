@@ -4,6 +4,10 @@
  * `@talored/astro/components`.
  */
 export { urlToParams, routeParams } from './routes.js';
+export { taloredPaths, languageLinks, hreflangLinks, absoluteUrl } from './pages.js';
+export type { PageEntryData, PathOptions, TaloredPageProps, LanguageLink, LanguageOptions, AlternateLink } from './pages.js';
+export { seoTags, organizationJsonLd, openingHoursSpecification, jsonLdScript, ogLocale } from './seo.js';
+export type { SeoInput, SeoTags, SeoEntryData, SeoImage, SiteSettingsData } from './seo.js';
 export type {
     RichTextDoc,
     RichTextNode,
@@ -13,6 +17,9 @@ export type {
     ResolvedAsset,
     EntryData,
     GlobalData,
+    SeoData,
+    TranslationData,
+    FallbackData,
     InferEntry,
     InferGlobal,
     InferBlock,

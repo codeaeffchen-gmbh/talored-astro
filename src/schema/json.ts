@@ -36,9 +36,16 @@ export function toSchemaJson(config: TaloredConfig): SchemaJson {
                 ...(type.routable || type.path !== undefined
                     ? { path: type.path }
                     : {}),
+                // `jsonLd` (a function) stays in the repo; `seo` is added by the CMS.
+                structuredData: type.structuredData,
             }),
         ),
-        globals: (config.globals ?? []).map((global) => owner(global)),
+        globals: (config.globals ?? []).map((global) =>
+            owner(global, {
+                menu: global.menu ? { maxDepth: global.menu.maxDepth } : undefined,
+                siteSettings: global.siteSettings ? true : undefined,
+            }),
+        ),
     };
 }
 
@@ -139,6 +146,8 @@ function clean(object: Record<string, unknown>): Record<string, unknown> {
 }
 
 const OWNER_NAME = /^[a-z][a-zA-Z0-9]*$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const STRUCTURED_DATA = ['BlogPosting', 'Article', 'NewsArticle'];
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
 /**
@@ -159,6 +168,8 @@ export function validateConfig(config: TaloredConfig, blocks = collectBlocks(con
 
             if (field.type === 'group' || field.type === 'list') {
                 checkFields(field.fields, `${where} > ${name}`);
+            } else if (field.type === 'time' && field.default !== undefined && !TIME.test(field.default)) {
+                problems.push(`${at}: the default must be a time like "09:30".`);
             } else if (field.type === 'select' && field.options.length === 0) {
                 problems.push(`${at}: a select needs at least one option.`);
             } else if (field.type === 'blocks') {
@@ -201,7 +212,32 @@ export function validateConfig(config: TaloredConfig, blocks = collectBlocks(con
             problems.push(`${label}: only routable content types can be a page tree (tree: true needs routable: true).`);
         }
 
+        if (owner.kind === 'contentType' && owner.routable && 'seo' in owner.fields) {
+            problems.push(`${label}: "seo" is reserved on routable content types; the CMS adds the SEO fields itself (content.seo).`);
+        }
+
+        if (owner.kind === 'contentType' && owner.structuredData !== undefined) {
+            if (!STRUCTURED_DATA.includes(owner.structuredData)) {
+                problems.push(`${label}: structuredData must be one of ${STRUCTURED_DATA.join(', ')}.`);
+            } else if (!owner.routable) {
+                problems.push(`${label}: structuredData needs a routable content type.`);
+            }
+        }
+
+        if (owner.kind === 'global' && owner.menu !== undefined) {
+            const depth = owner.menu.maxDepth;
+
+            if (!Number.isInteger(depth) || depth < 1 || depth > 4) problems.push(`${label}: menu.maxDepth must be 1, 2, 3 or 4.`);
+            if (owner.fields.items?.type !== 'list') problems.push(`${label}: a menu needs an "items" list (use defineMenu()).`);
+        }
+
         checkFields(owner.fields, label);
+    }
+
+    const siteSettings = (config.globals ?? []).filter((global) => global.siteSettings);
+
+    if (siteSettings.length > 1) {
+        problems.push(`Only one global can hold the site settings; found ${siteSettings.map((global) => `"${global.name}"`).join(', ')}.`);
     }
 
     if (problems.length > 0) {

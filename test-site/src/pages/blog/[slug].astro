@@ -1,25 +1,19 @@
 ---
 import { getCollection, getEntry } from 'astro:content';
-import { routeParams } from '@talored/astro';
+import { taloredPaths } from '@talored/astro';
 import { RichText } from '@talored/astro/components';
 import Layout from '../../layouts/Layout.astro';
 
 export async function getStaticPaths() {
-    const posts = await getCollection('blogPost');
-
-    return posts.flatMap((post) => {
-        const params = routeParams(post.data.url, '/blog/[slug]');
-
-        return params ? [{ params, props: { post } }] : [];
-    });
+    return taloredPaths(await getCollection('blogPost'), '/blog/[slug]');
 }
 
-const { post } = Astro.props;
+const { entry: post, locale, fallback } = Astro.props;
 const { date, excerpt, body, author } = post.data.content;
 const member = author ? await getEntry(author.collection, author.id) : undefined;
 ---
 
-<Layout title={post.data.title} locale={post.data.locale}>
+<Layout entry={post} locale={locale} fallback={fallback}>
     <article>
         <h1>{post.data.title}</h1>
         <p class="meta">

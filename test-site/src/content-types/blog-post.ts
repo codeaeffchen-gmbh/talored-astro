@@ -5,6 +5,8 @@ export default defineContentType({
     label: 'Blog post',
     routable: true,
     path: '/blog/{slug}',
+    // <Seo> outputs BlogPosting JSON-LD for posts.
+    structuredData: 'BlogPosting',
     fields: {
         date: f.date({ label: 'Date', required: true }),
         excerpt: f.textarea({ label: 'Excerpt' }),

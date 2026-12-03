@@ -5,6 +5,7 @@ export type ApiEntry = components['schemas']['Entry'];
 export type ApiGlobal = components['schemas']['Global'];
 export type ApiPin = components['schemas']['Pin'];
 export type ApiAsset = components['schemas']['Asset'];
+export type ApiRedirect = components['schemas']['Redirect'];
 export type ApiSchemaVersion = components['schemas']['SchemaVersion'];
 export type ApiSchemaPushResult = components['schemas']['SchemaPushResult'];
 export type ApiSchemaChange = components['schemas']['SchemaChange'];
@@ -171,6 +172,13 @@ function httpError(url: URL, status: number, body: unknown): TaloredApiError {
         case 404:
             return new TaloredApiError(
                 `Not found (404 on ${where})${serverMessage ? `: ${serverMessage}` : ''}.`,
+                status,
+                body,
+            );
+        case 410:
+            return new TaloredApiError(
+                `This content state is older than the space's version retention and can no longer be built (410 on ${where})${serverMessage ? `: ${serverMessage}` : ''}. ` +
+                    'Build the current release instead (leave TALORED_RELEASE / TALORED_REVISION empty), or publish again.',
                 status,
                 body,
             );

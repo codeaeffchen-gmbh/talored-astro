@@ -1,7 +1,9 @@
 import {
+    TaloredApiError,
     TaloredClient,
     type ApiEntry,
     type ApiGlobal,
+    type ApiRedirect,
     type ApiSpace,
 } from '../api/client.js';
 
@@ -140,6 +142,29 @@ export async function fetchDelta(options: SnapshotOptions, pin: Pin, since: stri
     const { body: globalsBody } = await client.get<{ data: ApiGlobal[] }>('/globals', query);
 
     return { space, pin, changed, total: count.meta.total, globals: globalsBody.data, changedAt };
+}
+
+/**
+ * Redirects of a pinned state (`GET /v1/redirects`), already resolved by the CMS.
+ * Null when the CMS is older and has no redirects endpoint (404).
+ */
+export async function fetchRedirects(options: SnapshotOptions, pin: Pin): Promise<ApiRedirect[] | null> {
+    if (pin.release === null && pin.revision === null) return [];
+
+    try {
+        const { body } = await new TaloredClient(options).get<{ data: ApiRedirect[] }>('/redirects', {
+            release: pin.release,
+            revision: pin.revision,
+        });
+
+        return body.data;
+    } catch (error) {
+        if (error instanceof TaloredApiError && error.status === 404 && !String((error.body as { message?: unknown })?.message ?? '').includes('Release')) {
+            return null;
+        }
+
+        throw error;
+    }
 }
 
 const cache = new Map<string, { promise: Promise<unknown>; expires: number }>();

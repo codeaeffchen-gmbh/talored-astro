@@ -16,6 +16,7 @@ import type {
     SelectOptions,
     TaloredConfig,
     TextOptions,
+    TimeOptions,
 } from './types.js';
 
 /* eslint-disable @typescript-eslint/no-empty-object-type */
@@ -37,6 +38,9 @@ export const f = {
         ({ type: 'boolean', ...options }) as { type: 'boolean' } & O,
     date: <const O extends DateOptions = {}>(options?: O) =>
         ({ type: 'date', ...options }) as { type: 'date' } & O,
+    /** `HH:MM` (24 h), e.g. opening hours. */
+    time: <const O extends TimeOptions = {}>(options?: O) =>
+        ({ type: 'time', ...options }) as { type: 'time' } & O,
     select: <const O extends SelectOptions>(options: O) =>
         ({ type: 'select', ...options }) as { type: 'select' } & O,
     asset: <const O extends AssetOptions = {}>(options?: O) =>
@@ -87,4 +91,167 @@ export function defineConfig<
     const G extends readonly GlobalDefinition[] = readonly [],
 >(config: TaloredConfig<C, G>): TaloredConfig<C, G> {
     return config;
+}
+
+/** How deep a menu may nest: 1 = a flat list. */
+export type MenuDepth = 1 | 2 | 3 | 4;
+
+type PreviousDepth = { 1: 1; 2: 1; 3: 2; 4: 3 };
+
+type MenuItemBase = {
+    label: { type: 'text'; label: 'Label'; required: true };
+    link: { type: 'link'; label: 'Link'; required: true };
+};
+
+/** The fields of one menu level: label, link, your extra fields and (above the last level) `children`. */
+export type MenuItemFields<D extends MenuDepth, X extends Fields = {}> = MenuItemBase &
+    X &
+    (D extends 1 ? {} : { children: { type: 'list'; label: 'Subitems'; fields: MenuItemFields<PreviousDepth[D], X> } });
+
+export type MenuFields<D extends MenuDepth, X extends Fields = {}> = {
+    items: { type: 'list'; label: 'Items'; fields: MenuItemFields<D, X> };
+};
+
+const MENU_RESERVED = ['label', 'link', 'children'];
+
+/**
+ * A menu ("Main navigation", "Footer navigation"): a global whose `items` have a
+ * label, a link (internal page or URL) and, up to `maxDepth` levels, `children`
+ * (docs/schema-format.md, *Menus*). The repo decides which menus exist and how
+ * deep they go; editors fill them in the CMS ("Fill from page tree").
+ *
+ * ```ts
+ * export const mainMenu = defineMenu({ name: 'mainMenu', label: 'Main navigation', maxDepth: 2 });
+ * ```
+ */
+export function defineMenu<const N extends string, const D extends MenuDepth = 2, const X extends Fields = {}>(definition: {
+    name: N;
+    label?: string;
+    description?: string;
+    /** 1–4 levels. Default 2. */
+    maxDepth?: D;
+    /** Extra fields of every item (e.g. a `highlight` boolean). */
+    itemFields?: X;
+}): GlobalDefinition<N, MenuFields<D, X>> {
+    const depth = definition.maxDepth ?? 2;
+
+    if (!Number.isInteger(depth) || depth < 1 || depth > 4) {
+        throw new Error(`Menu "${definition.name}": maxDepth must be 1, 2, 3 or 4.`);
+    }
+
+    for (const name of Object.keys(definition.itemFields ?? {})) {
+        if (MENU_RESERVED.includes(name)) {
+            throw new Error(`Menu "${definition.name}": "${name}" is a built-in item field; choose another name.`);
+        }
+    }
+
+    const level = (remaining: number): Fields => ({
+        label: f.text({ label: 'Label', required: true }),
+        link: f.link({ label: 'Link', required: true }),
+        ...definition.itemFields,
+        ...(remaining > 1 ? { children: f.list({ label: 'Subitems', fields: level(remaining - 1) }) } : {}),
+    });
+
+    return {
+        kind: 'global',
+        name: definition.name,
+        label: definition.label,
+        description: definition.description,
+        menu: { maxDepth: depth },
+        fields: { items: f.list({ label: 'Items', fields: level(depth) }) } as unknown as MenuFields<D, X>,
+    };
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+
+function siteSettingsFields<const B extends readonly string[]>(businessTypes: B) {
+    return {
+        name: f.text({ label: 'Name', required: true }),
+        organizationType: f.select({
+            label: 'Type of organisation',
+            options: ['Organization', 'LocalBusiness', ...businessTypes] as const,
+            default: 'Organization',
+        }),
+        description: f.textarea({ label: 'Description' }),
+        logo: f.asset({ label: 'Logo', accept: 'image/*' }),
+        defaultImage: f.asset({ label: 'Default social image', accept: 'image/*', help: 'Shown when a page is shared and has no image of its own.' }),
+        phone: f.text({ label: 'Phone' }),
+        email: f.text({ label: 'Email' }),
+        address: f.group({
+            label: 'Address',
+            fields: {
+                street: f.text({ label: 'Street' }),
+                postalCode: f.text({ label: 'Postal code' }),
+                city: f.text({ label: 'City' }),
+                region: f.text({ label: 'Region' }),
+                country: f.text({ label: 'Country', help: 'ISO code, e.g. DE', max: 2 }),
+            },
+        }),
+        geo: f.group({
+            label: 'Location',
+            fields: {
+                latitude: f.number({ label: 'Latitude', min: -90, max: 90 }),
+                longitude: f.number({ label: 'Longitude', min: -180, max: 180 }),
+            },
+        }),
+        openingHours: f.list({
+            label: 'Opening hours',
+            fields: {
+                day: f.select({ label: 'Day', required: true, options: WEEKDAYS }),
+                opens: f.time({ label: 'Opens', required: true }),
+                closes: f.time({ label: 'Closes', required: true }),
+            },
+        }),
+        socialProfiles: f.list({
+            label: 'Social profiles',
+            fields: { url: f.text({ label: 'URL', required: true }) },
+        }),
+        priceRange: f.text({ label: 'Price range', help: 'e.g. €€' }),
+    };
+}
+
+export type SiteSettingsFields<B extends readonly string[] = readonly []> = ReturnType<typeof siteSettingsFields<B>>;
+
+/**
+ * The structured site settings `<Seo>` turns into JSON-LD (`Organization` /
+ * `LocalBusiness`, `WebSite`): name, address, geo, opening hours, social profiles,
+ * logo and the default social image (docs/schema-format.md, *Site settings*).
+ * One per site.
+ *
+ * ```ts
+ * export const settings = defineSiteSettings({ businessTypes: ['Bakery'], fields: { claim: f.text() } });
+ * ```
+ */
+export function defineSiteSettings<
+    const N extends string = 'settings',
+    const B extends readonly string[] = readonly [],
+    const X extends Fields = {},
+>(
+    definition: {
+        name?: N;
+        label?: string;
+        description?: string;
+        /** schema.org `LocalBusiness` subtypes editors may pick, e.g. `['Bakery', 'Restaurant']`. */
+        businessTypes?: B;
+        /** Extra fields after the built-in ones. */
+        fields?: X;
+    } = {},
+): GlobalDefinition<N, SiteSettingsFields<B> & X> {
+    const builtIn = siteSettingsFields(definition.businessTypes ?? ([] as unknown as B));
+    const name = (definition.name ?? 'settings') as N;
+
+    for (const field of Object.keys(definition.fields ?? {})) {
+        if (field in builtIn) {
+            throw new Error(`Site settings "${name}": "${field}" is a built-in field; choose another name.`);
+        }
+    }
+
+    return {
+        kind: 'global',
+        name,
+        label: definition.label ?? 'Site settings',
+        description: definition.description,
+        siteSettings: true,
+        fields: { ...builtIn, ...definition.fields } as SiteSettingsFields<B> & X,
+    };
 }

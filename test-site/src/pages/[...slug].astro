@@ -1,19 +1,20 @@
 ---
 import { getCollection } from 'astro:content';
-import { urlToParams } from '@talored/astro';
+import { taloredPaths } from '@talored/astro';
 import { Blocks } from '@talored/astro/components';
 import { blocks } from '../blocks';
 import Layout from '../layouts/Layout.astro';
 
+// One page per entry and language (URLs from the CMS), plus fallback pages when
+// the space falls back to the default language. The 404 pages of the CMS are
+// pages too; the build writes them as 404.html per language (/404 is src/pages/404.astro).
 export async function getStaticPaths() {
-    const pages = await getCollection('page');
-
-    return pages.map((page) => ({ params: urlToParams(page.data.url), props: { page } }));
+    return taloredPaths(await getCollection('page'), undefined, { notFoundPage: true });
 }
 
-const { page } = Astro.props;
+const { entry, locale, fallback } = Astro.props;
 ---
 
-<Layout title={page.data.title} locale={page.data.locale}>
-    <Blocks blocks={page.data.content.body} components={blocks} />
+<Layout entry={entry} locale={locale} fallback={fallback}>
+    <Blocks blocks={entry.data.content.body} components={blocks} />
 </Layout>

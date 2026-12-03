@@ -1,0 +1,26 @@
+---
+// The 404 page of the default language, edited in the CMS (a system page per
+// language, which can't be deleted). Other languages: the catch-all route, written
+// as /<locale>/404.html by the build.
+import { getCollection } from 'astro:content';
+import { Blocks } from '@talored/astro/components';
+import { space } from '@talored/astro/space';
+import { blocks } from '../blocks';
+import Layout from '../layouts/Layout.astro';
+
+const pages = await getCollection('page', (entry) => entry.data.system === 'notFound');
+const entry = pages.find((page) => page.data.locale === space.defaultLocale) ?? pages[0];
+---
+
+{
+    entry ? (
+        <Layout entry={entry}>
+            <Blocks blocks={entry.data.content.body} components={blocks} />
+        </Layout>
+    ) : (
+        <html lang="de">
+            <head><meta charset="utf-8" /><meta name="robots" content="noindex" /><title>Seite nicht gefunden</title></head>
+            <body><h1>Seite nicht gefunden</h1></body>
+        </html>
+    )
+}

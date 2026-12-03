@@ -133,12 +133,20 @@ describe('talored init', () => {
         const out = capture();
 
         expect(await runCli(['init'], { cwd: dir, out })).toBe(0);
-        for (const file of ['talored.config.ts', 'src/content.config.ts', 'src/pages/[...slug].astro', 'src/blocks/hero/Hero.astro', 'src/blocks/index.ts']) {
+        for (const file of ['talored.config.ts', 'src/content.config.ts', 'src/pages/[...slug].astro', 'src/pages/404.astro', 'src/layouts/Layout.astro', 'src/blocks/hero/Hero.astro', 'src/blocks/index.ts']) {
             expect(existsSync(join(dir, file)), file).toBe(true);
         }
         expect(readFileSync(join(dir, '.env.example'), 'utf8')).toMatch(/^SITE=1\n\n# Talored CMS[\s\S]*TALORED_TOKEN=/);
         expect(readFileSync(join(dir, 'astro.config.mjs'), 'utf8')).toContain('integrations: [talored()]');
-        expect(readFileSync(join(dir, 'src/pages/[...slug].astro'), 'utf8')).toContain('import.meta.env.TALORED_PREVIEW');
+        expect(readFileSync(join(dir, 'src/pages/[...slug].astro'), 'utf8')).toContain("taloredPaths(await getCollection('page'), undefined, { notFoundPage: true })");
+        const layout = readFileSync(join(dir, 'src/layouts/Layout.astro'), 'utf8');
+        expect(layout).toContain('<Seo entry={entry.data} config={config} locale={locale} fallback={fallback} />');
+        expect(layout).toContain("await getEntry('mainMenu', locale)");
+        expect(layout).toContain('languageLinks(entry.data');
+        expect(readFileSync(join(dir, 'src/pages/404.astro'), 'utf8')).toContain("entry.data.system === 'notFound'");
+        const config = readFileSync(join(dir, 'talored.config.ts'), 'utf8');
+        expect(config).toContain("defineMenu({ name: 'mainMenu'");
+        expect(config).toContain('defineSiteSettings(');
 
         const again = capture();
         await runCli(['init'], { cwd: dir, out: again });
@@ -153,7 +161,11 @@ describe('talored init', () => {
         await runCli(['init'], { cwd: dir, out });
 
         expect(existsSync(join(dir, 'src/pages/[...slug].astro'))).toBe(true);
-        expect(readFileSync(join(dir, 'src/pages/blog/[slug].astro'), 'utf8')).toContain("routeParams(entry.data.url, '/blog/[slug]')");
+        const route = readFileSync(join(dir, 'src/pages/blog/[slug].astro'), 'utf8');
+        expect(route).toContain("taloredPaths(await getCollection('blogPost'), '/blog/[slug]')");
+        expect(route).toContain("import Layout from '../../layouts/Layout.astro'");
+        // No menu in that config: the layout has no menu navigation.
+        expect(readFileSync(join(dir, 'src/layouts/Layout.astro'), 'utf8')).not.toContain('getEntry(');
         expect(out.text()).toContain('skipped  talored.config.ts (exists)');
     });
 

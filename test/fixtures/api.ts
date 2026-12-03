@@ -32,6 +32,9 @@ export function space(overrides: Partial<ApiSpace> = {}): ApiSpace {
     return {
         id: '01JDEMOSPACE0000000000000000',
         name: 'Bakery Website',
+        siteUrl: 'https://bakery.example.test',
+        missingTranslations: 'notFound',
+        hosting: 'apache',
         defaultLocale: 'de',
         locales: ['de'],
         release: { number: 3, publishedAt: '2026-12-02T10:00:00Z' },
@@ -42,7 +45,17 @@ export function space(overrides: Partial<ApiSpace> = {}): ApiSpace {
     };
 }
 
-const base = { locale: 'de', translationGroup: null, parent: null, version: 1, schemaVersion: 1, updatedAt: '2026-12-02T10:00:00Z' };
+const base = {
+    locale: 'de',
+    translationGroup: null,
+    parent: null,
+    version: 1,
+    schemaVersion: 1,
+    updatedAt: '2026-12-02T10:00:00Z',
+    system: null,
+    translations: [],
+    fallbacks: [],
+};
 
 export function entries(): ApiEntry[] {
     return [
