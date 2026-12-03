@@ -5,11 +5,14 @@ import { pathToFileURL } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { LoaderContext } from 'astro/loaders';
 import type { ApiEntry } from '../src/api/client.js';
-import { clearSnapshotCache, readSyncState, taloredCollections } from '../src/loader/index.js';
+import { clearAssetCache, clearSnapshotCache, readSyncState, taloredCollections } from '../src/loader/index.js';
 import config from './fixtures/config.js';
-import { entries, globals, ids, mockFetch, space } from './fixtures/api.js';
+import { assets, entries, globals, ids, mockFetch, space } from './fixtures/api.js';
 
-beforeEach(() => clearSnapshotCache());
+beforeEach(() => {
+    clearSnapshotCache();
+    clearAssetCache();
+});
 
 /**
  * A Delivery API with several releases. Each release lists its entries and when
@@ -55,6 +58,7 @@ class Cms {
                 };
             },
             'GET /v1/globals': (url: URL) => ({ body: { data: globals(), meta: pin(url) } }),
+            'GET /v1/assets': () => ({ body: { data: assets(), meta: { page: 1, perPage: 100, total: 1, lastPage: 1 } } }),
         };
     }
 }

@@ -4,7 +4,8 @@
 # `npx talored init`), which the Talored GitHub App starts with workflow_dispatch:
 #
 #   checkout → install → schema push (default branch, production only)
-#   → astro build pinned to the content version → upload dist/ as an artifact
+#   → astro build pinned to the content version (images from the CMS optimised,
+#   preview builds for /_preview/ with noindex) → upload dist/ as an artifact
 #
 # Deploying is the client's own job (`needs: build`, downloads the artifact).
 # The job name "Talored build" is how the CMS recognises the end of the build
@@ -39,6 +40,10 @@ on:
         default: true
       cache-content:
         description: Keep Astro's content data store between runs, so the loader only fetches what changed
+        type: boolean
+        default: true
+      cache-images:
+        description: Keep Astro's optimised images between runs (image optimisation is the slowest part of a build)
         type: boolean
         default: true
       artifact-name:
@@ -123,8 +128,20 @@ jobs:
           restore-keys: |
             talored-content-${{ inputs.target }}-
 
+      # Shared by both targets: a preview build mostly needs the images production already made.
+      - name: Restore optimised images
+        if: inputs.cache-images
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ inputs.working-directory }}/node_modules/.astro/assets
+          key: talored-images-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            talored-images-
+
+      # TALORED_TARGET=preview: the talored() integration builds for /_preview/ with noindex.
       - name: Build
         env:
+          TALORED_TARGET: ${{ inputs.target }}
           DELIVERY_TOKEN: ${{ secrets.TALORED_TOKEN }}
           PREVIEW_TOKEN: ${{ secrets.TALORED_PREVIEW_TOKEN }}
         run: |

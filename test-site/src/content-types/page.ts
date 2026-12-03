@@ -7,6 +7,8 @@ export default defineContentType({
     name: 'page',
     label: 'Page',
     routable: true,
+    // Page tree: URLs include the parent pages (/ueber-uns/team).
+    tree: true,
     path: '/{slug}',
     fields: {
         body: f.blocks({ label: 'Content', allowed: [hero, richText, faq] }),

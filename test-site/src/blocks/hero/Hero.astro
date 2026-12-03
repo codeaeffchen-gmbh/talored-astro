@@ -1,5 +1,6 @@
 ---
 import type { InferBlock } from '@talored/astro';
+import { TaloredImage } from '@talored/astro/components';
 import type hero from './hero.schema';
 
 type Props = InferBlock<typeof hero>;
@@ -15,7 +16,7 @@ const { headline, tagline, image, background, buttonText, buttonLink } = Astro.p
             <a class="button" href={buttonLink.href} target={buttonLink.newTab ? '_blank' : undefined}>{buttonText}</a>
         )}
     </div>
-    {image && <div class="hero__image" data-asset={image.id}>Image {image.id} (assets come in M3)</div>}
+    {image && <TaloredImage asset={image} class="hero__image" widths={[480, 960]} sizes="(min-width: 800px) 33vw, 100vw" data-asset={image.id} />}
 </section>
 
 <style>
@@ -28,5 +29,5 @@ const { headline, tagline, image, background, buttonText, buttonLink } = Astro.p
     h1 { font-size: 3rem; margin: 0 0 1rem; }
     .tagline { font-size: 1.25rem; }
     .button { display: inline-block; padding: 0.75rem 1.5rem; border-radius: 999px; background: #3b2a1a; color: #fff; text-decoration: none; }
-    .hero__image { display: grid; place-items: center; min-height: 10rem; border: 2px dashed #3b2a1a55; border-radius: 1rem; font-size: 0.8rem; padding: 1rem; text-align: center; }
+    .hero__image { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1rem; }
 </style>

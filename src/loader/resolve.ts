@@ -6,7 +6,8 @@ import type {
     ReferenceField,
     SelectField,
 } from '../schema/types.js';
-import type { RichTextDoc, RichTextNode } from '../schema/infer.js';
+import type { ApiAsset } from '../api/client.js';
+import type { ResolvedAsset, RichTextDoc, RichTextNode } from '../schema/infer.js';
 
 export interface IndexedEntry {
     type: string;
@@ -22,6 +23,14 @@ export interface ResolveContext {
     /** e.g. `page "Home" (01J…)`, used in warnings. */
     label: string;
     warn: (message: string) => void;
+    /** Assets used by the content (`GET /v1/assets`), by ID. */
+    assets?: Map<string, ApiAsset>;
+    /**
+     * Astro's `base` (e.g. `/_preview` for preview builds): added to the URLs the
+     * site links to (`href`, reference `url`). Entry URLs (`entry.data.url`) stay
+     * as they are: they are route paths, and Astro adds the base to routes itself.
+     */
+    base?: string;
 }
 
 type Json = Record<string, unknown>;
@@ -84,9 +93,11 @@ export function resolveField(
                 ? resolveRichText(value as unknown as RichTextDoc, context, path)
                 : emptyRequired(field, { type: 'doc', content: [] }, context, path);
         case 'asset':
-            if (typeof value === 'string' && value !== '') return { id: value };
-            if (isObject(value) && typeof value.id === 'string') return { id: value.id };
-            return null;
+            return resolveAsset(
+                typeof value === 'string' ? value : isObject(value) && typeof value.id === 'string' ? value.id : null,
+                context,
+                path,
+            );
         case 'link':
             return resolveLink(value, context, path);
         case 'group':
@@ -165,7 +176,45 @@ function entryUrl(
         return null;
     }
 
-    return typeof anchor === 'string' && anchor !== '' ? `${target.url}#${anchor}` : target.url;
+    const url = withBase(target.url, context);
+
+    return typeof anchor === 'string' && anchor !== '' ? `${url}#${anchor}` : url;
+}
+
+/** `/ueber-uns` → `/_preview/ueber-uns` when the site is built with a base; other URLs unchanged. */
+export function withBase(url: string, context: Pick<ResolveContext, 'base'>): string {
+    const base = (context.base ?? '').replace(/\/+$/, '');
+
+    if (base === '' || !url.startsWith('/') || url.startsWith('//') || url === base || url.startsWith(`${base}/`)) {
+        return url;
+    }
+
+    return url === '/' ? `${base}/` : `${base}${url}`;
+}
+
+function resolveAsset(id: string | null, context: ResolveContext, path: string): ResolvedAsset | null {
+    if (id === null || id === '') return null;
+
+    const asset = context.assets?.get(id);
+
+    if (!asset) {
+        context.warn(
+            `${context.label}: field \`${path}\` uses asset ${id}, which is not part of this build (deleted, or only used by unpublished content).`,
+        );
+
+        return null;
+    }
+
+    return {
+        id: asset.id,
+        url: asset.url,
+        filename: asset.filename,
+        mimeType: asset.mimeType,
+        width: asset.width,
+        height: asset.height,
+        alt: asset.alt ?? '',
+        focalPoint: asset.focalPoint,
+    };
 }
 
 function resolveLink(value: unknown, context: ResolveContext, path: string): Json | null {
@@ -176,7 +225,7 @@ function resolveLink(value: unknown, context: ResolveContext, path: string): Jso
     }
 
     if (value.type === 'url' && typeof value.url === 'string') {
-        return { ...value, href: value.url };
+        return { ...value, href: withBase(value.url, context) };
     }
 
     context.warn(`${context.label}: field \`${path}\` has a link the loader does not understand; ignored.`);
@@ -243,7 +292,7 @@ function resolveReference(
             return null;
         }
 
-        return { id, collection: target.type, url: target.url };
+        return { id, collection: target.type, url: target.url === null ? null : withBase(target.url, context) };
     };
 
     if (field.multiple) {
@@ -271,6 +320,21 @@ function resolveRichText(doc: RichTextDoc, context: ResolveContext, path: string
                     },
                 };
             });
+        }
+
+        if (node.type === 'image') {
+            const id = typeof node.attrs?.asset === 'string' ? node.attrs.asset : null;
+            const asset = resolveAsset(id, context, path);
+
+            if (!asset) return { type: 'image', attrs: { ...node.attrs, src: null } };
+
+            next.attrs = {
+                ...node.attrs,
+                src: asset.url,
+                width: asset.width,
+                height: asset.height,
+                alt: typeof node.attrs?.alt === 'string' && node.attrs.alt !== '' ? node.attrs.alt : asset.alt,
+            };
         }
 
         if (node.content) next.content = node.content.map(walk);

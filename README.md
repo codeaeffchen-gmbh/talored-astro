@@ -6,8 +6,8 @@ Astro integration for the Talored CMS: schema helpers, a Content Layer loader, `
 
 ```sh
 npm install @talored/astro
-npx talored init          # talored.config.ts, src/content.config.ts, routes, example block,
-                          # .github/workflows/talored.yml (builds on publish)
+npx talored init          # talored.config.ts, src/content.config.ts, astro.config.mjs (talored()
+                          # integration), routes, example block, .github/workflows/talored.yml
 npx talored init --deploy=rsync   # … plus an example deploy job (rsync | ftp | hook)
 ```
 
@@ -46,6 +46,8 @@ export default defineConfig({
 });
 ```
 
+Page trees: `defineContentType({ name: 'page', routable: true, tree: true, path: '/{slug}', … })`. Editors arrange the pages by drag and drop in the CMS; `{slug}` becomes the slugs of the parents and the page (`/leistungen/webdesign`), computed by the CMS like every URL.
+
 Field helpers: `f.text`, `f.textarea`, `f.richtext({ marks, nodes })`, `f.number`, `f.boolean`, `f.date`, `f.select({ options })`, `f.asset`, `f.link`, `f.group({ fields })`, `f.list({ fields })`, `f.blocks({ allowed })`, `f.reference({ to, multiple })`. Common options: `label`, `help`, `required`, `default`, `renamedFrom`.
 
 Blocks used in `f.blocks({ allowed: [...] })` are pushed automatically. Pass block definitions (not names) to `allowed` to get typed block data.
@@ -71,7 +73,7 @@ import config from '../talored.config';
 export const collections = taloredCollections(config);
 ```
 
-One collection per content type (entry ID as ID) and per global (locale as ID). `entry.data` has `id`, `type`, `locale`, `title`, `slug`, `url` (computed by the CMS), `content` (your fields, typed), `version`, `schemaVersion`, `updatedAt`.
+One collection per content type (entry ID as ID) and per global (locale as ID). `entry.data` has `id`, `type`, `locale`, `title`, `slug`, `parent` (page trees), `url` (computed by the CMS), `content` (your fields, typed), `version`, `schemaVersion`, `updatedAt`.
 
 ```astro
 ---
@@ -101,8 +103,13 @@ The API returns raw IDs. The loader resolves them against the whole content stat
 |---|---|
 | `link` | the stored link plus `href` (entry URL incl. `#anchor`, or the external URL) |
 | `reference` | `{ id, collection, url }`; use `getEntry(ref.collection, ref.id)` |
-| `asset` | `{ id }` (URL and metadata follow in M3) |
+| `asset` | `{ id, url, filename, mimeType, width, height, alt, focalPoint }` (`GET /v1/assets`, fetched once per build) |
 | rich text `link` mark with `entry` | `attrs.href` added |
+| rich text `image` node | `attrs.src`, `width`, `height`, `alt` added |
+
+`href`s and reference `url`s include Astro's `base` (preview builds: `/_preview`); `entry.data.url` stays the route path (Astro adds the base to routes itself).
+
+Assets the build may not see (deleted, or only used by unpublished content in a delivery build) become `null` plus a build warning.
 
 Links to entries that are not part of the build (unpublished, deleted) or not routable become `href: null` / `null` plus a **build warning** naming the entry and field path. Blocks the local schema does not allow are skipped with a warning.
 
@@ -125,6 +132,31 @@ Required fields are only enforced by the CMS on save, so old content (written be
 - `date`, `asset`, `link` and `reference` are always `| null` (unless a `date` has a default): there is no sensible empty value.
 - `boolean` is never null (`false`), `list` and `blocks` are never null (`[]`).
 
+### Images
+
+Images stay in the CMS until the build: astro:assets downloads the originals from signed URLs, optimises them (WebP/AVIF, responsive sizes) and puts them into `dist/`. The live site never loads images from the CMS.
+
+```astro
+---
+import { TaloredImage } from '@talored/astro/components';
+---
+<TaloredImage asset={hero.image} widths={[640, 1280]} sizes="100vw" class="cover" />
+```
+
+`<TaloredImage>` uses the alt text from the asset library (override with `alt`) and the focal point as `object-position`, so crops with `object-fit: cover` keep the subject in view. SVGs are rendered as they are. Rich text images are optimised the same way by `<RichText>`.
+
+This needs the CMS host in `image.remotePatterns`: the integration does it.
+
+```js
+// astro.config.mjs (written by `talored init`)
+import { defineConfig } from 'astro/config';
+import talored from '@talored/astro/integration';
+
+export default defineConfig({ integrations: [talored()] });
+```
+
+For preview builds (`TALORED_TARGET=preview`, set by the reusable workflow) the integration also sets `base: '/_preview'`, `import.meta.env.TALORED_PREVIEW` (render `<meta name="robots" content="noindex">` with it) and writes `noindex` headers into `dist/` ([deploy docs](docs/deploy.md#preview-builds-_preview)).
+
 ### `<RichText>`
 
 ```astro
@@ -145,6 +177,7 @@ Read from `.env`, `.env.local` and the shell (shell wins):
 | `TALORED_RELEASE` | Build exactly this release (production builds in CI) |
 | `TALORED_REVISION` | Build exactly this space revision (preview builds; preview token only) |
 | `TALORED_FULL_SYNC` | `1`: always fetch all content (no incremental sync) |
+| `TALORED_TARGET` | `preview`: build for `/_preview/` with noindex (`talored()` integration; set by the workflow) |
 
 ### Which content a build gets
 

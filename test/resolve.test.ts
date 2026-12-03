@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { resolveFields, type ResolveContext } from '../src/loader/resolve.js';
 import { collectBlocks } from '../src/schema/index.js';
 import config, { blogPost, page, settings } from './fixtures/config.js';
-import { entries, ids } from './fixtures/api.js';
+import { assets, entries, ids } from './fixtures/api.js';
 
-function context(warnings: string[]): ResolveContext {
+function context(warnings: string[], extra: Partial<ResolveContext> = {}): ResolveContext {
     return {
+        assets: new Map(assets().map((asset) => [asset.id, asset])),
+        ...extra,
         index: new Map(entries().map((entry) => [entry.id, { type: entry.type, url: entry.url, title: entry.title }])),
         blocks: new Map(collectBlocks(config).map((block) => [block.name, block])),
         label: 'page "Startseite" (home)',
@@ -20,9 +22,51 @@ describe('resolveFields', () => {
         const [hero, text] = content.body;
 
         expect(hero.buttonLink).toEqual({ type: 'entry', entry: ids.about, anchor: 'team', href: '/ueber-uns#team' });
-        expect(hero.image).toEqual({ id: '01JDEMOASSET000000000000000' });
+        expect(hero.image).toEqual({
+            id: ids.asset,
+            url: assets()[0]!.url,
+            filename: 'brot.jpg',
+            mimeType: 'image/jpeg',
+            width: 1600,
+            height: 900,
+            alt: 'Ein Brot',
+            focalPoint: { x: 0.5, y: 0.25 },
+        });
         expect(text.body.content[0].content[1].marks[0].attrs).toEqual({ entry: ids.post, href: '/blog/neues-brot' });
         expect(warnings).toEqual([]);
+    });
+
+    it('adds the base to site URLs (preview builds under /_preview), not to external ones', () => {
+        const content = resolveFields(page.fields, entries()[0]!.content, context([], { base: '/_preview/' })) as any;
+        const [hero, text] = content.body;
+
+        expect(hero.buttonLink.href).toBe('/_preview/ueber-uns#team');
+        expect(text.body.content[0].content[1].marks[0].attrs.href).toBe('/_preview/blog/neues-brot');
+
+        const links = resolveFields(
+            page.fields,
+            { body: [{ _type: 'hero', _key: 'a', headline: 'x', buttonLink: { type: 'url', url: 'https://example.com/' } }] },
+            context([], { base: '/_preview' }),
+        ) as any;
+
+        expect(links.body[0].buttonLink.href).toBe('https://example.com/');
+    });
+
+    it('resolves rich text images and warns about assets the build cannot see', () => {
+        const warnings: string[] = [];
+        const doc = {
+            type: 'doc',
+            content: [
+                { type: 'image', attrs: { asset: ids.asset } },
+                { type: 'image', attrs: { asset: 'missing', alt: 'x' } },
+            ],
+        };
+        const content = resolveFields(blogPost.fields, { date: '2026-01-01', body: doc }, context(warnings)) as any;
+
+        expect(content.body.content[0].attrs).toEqual({ asset: ids.asset, src: assets()[0]!.url, width: 1600, height: 900, alt: 'Ein Brot' });
+        expect(content.body.content[1].attrs.src).toBeNull();
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toContain('asset missing');
     });
 
     it('resolves references to { id, collection, url }', () => {

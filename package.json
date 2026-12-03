@@ -31,6 +31,10 @@
       "types": "./dist/loader/index.d.ts",
       "default": "./dist/loader/index.js"
     },
+    "./integration": {
+      "types": "./dist/integration.d.ts",
+      "default": "./dist/integration.js"
+    },
     "./components": "./components/index.ts",
     "./components/*": "./components/*",
     "./package.json": "./package.json"

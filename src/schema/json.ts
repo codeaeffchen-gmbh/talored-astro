@@ -32,6 +32,7 @@ export function toSchemaJson(config: TaloredConfig): SchemaJson {
         contentTypes: config.contentTypes.map((type) =>
             owner(type, {
                 routable: type.routable,
+                ...(type.tree ? { tree: true } : {}),
                 ...(type.routable || type.path !== undefined
                     ? { path: type.path }
                     : {}),
@@ -194,6 +195,10 @@ export function validateConfig(config: TaloredConfig, blocks = collectBlocks(con
             if (!path.startsWith('/') || path.split('{slug}').length !== 2) {
                 problems.push(`${label}: a routable type needs a path starting with "/" that contains {slug} once, e.g. "/blog/{slug}".`);
             }
+        }
+
+        if (owner.kind === 'contentType' && owner.tree && !owner.routable) {
+            problems.push(`${label}: only routable content types can be a page tree (tree: true needs routable: true).`);
         }
 
         checkFields(owner.fields, label);

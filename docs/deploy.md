@@ -11,7 +11,7 @@ The CMS shows *Building… → Deploying… → Live* (or *Failed* with a link t
 
 | | Name | Purpose |
 |---|---|---|
-| input | `target` | `production` (published content, web root) or `preview` (drafts, `/_preview/`, from M3) |
+| input | `target` | `production` (published content, web root) or `preview` (drafts, `/_preview/`) |
 | input | `content_version` | release number (production) or space revision (preview); empty = current state |
 | input | `build_id` | set by the CMS; part of the `run-name`, which is how the CMS finds the run. Keep the `run-name`. |
 | variable | `TALORED_API_URL` | base URL of the CMS |
@@ -19,11 +19,73 @@ The CMS shows *Building… → Deploying… → Live* (or *Failed* with a link t
 | secret | `TALORED_PREVIEW_TOKEN` | preview token |
 | secret | `TALORED_MANAGEMENT_TOKEN` | management token for the schema push (optional: without it the push is skipped) |
 
-Options of the reusable workflow (`with:`): `working-directory` (Astro project in a subfolder), `node-version` (default 24), `schema-push` (default true), `cache-content` (default true: keeps `.astro/data-store.json` between runs so the loader only fetches what changed), `artifact-name` (default `site`).
+Options of the reusable workflow (`with:`): `working-directory` (Astro project in a subfolder), `node-version` (default 24), `schema-push` (default true), `cache-content` (default true: keeps `.astro/data-store.json` between runs so the loader only fetches what changed), `cache-images` (default true: keeps Astro's optimised images, `node_modules/.astro/assets`, between runs; image optimisation is the slowest part of a build), `artifact-name` (default `site`).
 
 **Concurrency:** production builds queue up, never cancelling a running deploy; a newer preview build cancels an older one.
 
 **Schema push:** only non-breaking changes are applied. A breaking change fails the build; a developer runs `npx talored schema push --force` after checking the impact report.
+
+## Preview builds (`/_preview/`)
+
+Editors check drafts in a **static preview**: the same build with `target: preview`, deployed to `/_preview/` on the site's own hosting (concept 4). The CMS starts preview builds after changes (debounced, can be turned off per space) and with "Update preview", and shows the preview in an iframe that reloads when the build is live.
+
+1. **CMS:** *Space settings → Build & deploy → Preview URL*, e.g. `https://www.example.com/_preview/`. Without it, no preview builds are started.
+2. **Secret** `TALORED_PREVIEW_TOKEN` (a preview token of the space) in the repo.
+3. **Astro:** the `talored()` integration (`npx talored init` adds it to `astro.config.mjs`). For `TALORED_TARGET=preview` (set by the reusable workflow) it builds with `base: '/_preview'`, so pages, assets and links of the CMS work inside the folder, sets `import.meta.env.TALORED_PREVIEW` (the scaffolded layout adds `<meta name="robots" content="noindex">` with it) and writes `X-Robots-Tag: noindex` headers into `dist/.htaccess` (Apache) and `dist/_headers` (Netlify, Cloudflare).
+4. **Deploy job:** copy `dist/` to `<web root>/_preview/` for preview builds and **exclude `/_preview/` from production deploys** (the examples below do both). The workflow's `concurrency` cancels an older preview build when a newer one starts.
+5. **Protect the folder.** The preview shows unpublished content; `noindex` only keeps search engines out.
+
+**Basic auth (Apache).** Create the password file once, outside the web root (`htpasswd -c /home/user/.htpasswd-preview editor`), and let the deploy job add the auth lines to the preview's `.htaccess` before uploading:
+
+```yaml
+      - name: Protect the preview
+        if: ${{ inputs.target == 'preview' }}
+        env:
+          HTPASSWD_PATH: ${{ vars.PREVIEW_HTPASSWD_PATH }}   # e.g. /home/user/.htpasswd-preview
+        run: |
+          cat >> dist/.htaccess <<EOF
+          AuthType Basic
+          AuthName "Preview"
+          AuthUserFile $HTPASSWD_PATH
+          Require valid-user
+          EOF
+```
+
+The CMS shows the preview in an iframe on another domain: browsers ask for the basic auth password once per session there as well.
+
+**PHP token check (hosts without `.htpasswd`).** A small gate that lets a visitor in once they opened the preview with `?token=…` (a long random secret, stored as repo secret `PREVIEW_ACCESS_TOKEN`), using a cookie afterwards. Write it in the deploy job for preview builds only:
+
+```yaml
+      - name: Protect the preview (PHP)
+        if: ${{ inputs.target == 'preview' }}
+        env:
+          PREVIEW_ACCESS_TOKEN: ${{ secrets.PREVIEW_ACCESS_TOKEN }}
+        run: |
+          php_token=$(printf '%s' "$PREVIEW_ACCESS_TOKEN" | sha256sum | cut -d' ' -f1)
+          cat > dist/_gate.php <<EOF
+          <?php
+          \$hash = '$php_token';
+          if (isset(\$_GET['token']) && hash_equals(\$hash, hash('sha256', \$_GET['token']))) {
+              setcookie('talored_preview', \$hash, ['path' => '/_preview/', 'secure' => true, 'httponly' => true, 'samesite' => 'None']);
+          } elseif (!hash_equals(\$hash, \$_COOKIE['talored_preview'] ?? '')) {
+              http_response_code(403); exit('Preview: access denied');
+          }
+          \$path = parse_url(\$_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/';
+          \$file = realpath(__DIR__ . '/' . substr(\$path, strlen('/_preview/')));
+          if (\$file !== false && is_dir(\$file)) \$file .= '/index.html';
+          if (\$file === false || !str_starts_with(\$file, __DIR__ . '/') || !is_file(\$file)) { http_response_code(404); exit; }
+          header('X-Robots-Tag: noindex, nofollow');
+          header('Content-Type: ' . (mime_content_type(\$file) ?: 'application/octet-stream'));
+          readfile(\$file);
+          EOF
+          cat >> dist/.htaccess <<'EOF'
+          RewriteEngine On
+          RewriteCond %{REQUEST_URI} !/_gate\.php$
+          RewriteRule ^ _gate.php [L]
+          EOF
+```
+
+Then set the preview URL in the CMS to `https://www.example.com/_preview/?token=<secret>`, so the editor's iframe opens it with the token (the CMS keeps the query when it adds a page path). Static files are served through PHP this way: fine for a preview, not for production. Browsers that block third-party cookies forget the cookie inside the CMS iframe; links within the preview then need the token again, or open the preview in its own tab. Basic auth is the more robust choice where the host supports it.
 
 ## Example deploy jobs
 

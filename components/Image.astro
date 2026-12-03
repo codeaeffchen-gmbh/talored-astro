@@ -1,0 +1,56 @@
+---
+/**
+ * An image from the CMS (`asset` field), downloaded and optimised at build time
+ * by astro:assets (WebP/AVIF, responsive sizes). Needs the CMS host in
+ * `image.remotePatterns`: the `talored()` integration adds it.
+ *
+ *   <TaloredImage asset={hero.image} widths={[640, 1280]} sizes="100vw" />
+ *
+ * The focal point (set in the CMS) becomes `object-position`, so crops with
+ * `object-fit: cover` keep the subject in view. SVGs and images without known
+ * dimensions are rendered as they are.
+ */
+import { Image } from 'astro:assets';
+import type { ResolvedAsset } from '../src/schema/infer.js';
+
+interface Props {
+    asset: ResolvedAsset | null | undefined;
+    /** Overrides the alt text from the asset library. */
+    alt?: string;
+    width?: number;
+    height?: number;
+    widths?: number[];
+    sizes?: string;
+    loading?: 'lazy' | 'eager';
+    class?: string;
+    style?: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [key: string]: any;
+}
+
+const { asset, alt, width, height, class: className, style, ...rest } = Astro.props;
+
+const position = asset?.focalPoint ? `object-position: ${Math.round(asset.focalPoint.x * 100)}% ${Math.round(asset.focalPoint.y * 100)}%;` : '';
+const styles = [position, style].filter(Boolean).join(' ') || undefined;
+const optimise = asset && asset.width && asset.height && asset.mimeType !== 'image/svg+xml' && asset.mimeType.startsWith('image/');
+const ratio = asset?.width && asset?.height ? asset.height / asset.width : null;
+const finalWidth = width ?? asset?.width ?? undefined;
+const finalHeight = height ?? (width && ratio ? Math.round(width * ratio) : asset?.height ?? undefined);
+---
+
+{
+    asset &&
+        (optimise ? (
+            <Image
+                src={asset.url}
+                alt={alt ?? asset.alt}
+                width={finalWidth as number}
+                height={finalHeight as number}
+                class={className}
+                style={styles}
+                {...rest}
+            />
+        ) : (
+            <img src={asset.url} alt={alt ?? asset.alt} width={finalWidth} height={finalHeight} class={className} style={styles} loading="lazy" {...rest} />
+        ))
+}

@@ -1,4 +1,4 @@
-import type { ApiEntry, ApiGlobal, ApiSpace } from '../../src/api/client.js';
+import type { ApiAsset, ApiEntry, ApiGlobal, ApiSpace } from '../../src/api/client.js';
 
 export const ids = {
     home: '01JDEMOHOME00000000000000000',
@@ -6,7 +6,27 @@ export const ids = {
     post: '01JDEMOPOST00000000000000000',
     ada: '01JDEMOADA000000000000000000',
     draftOnly: '01JDEMODRAFT0000000000000000',
+    asset: '01JDEMOASSET000000000000000',
 };
+
+export function assets(): ApiAsset[] {
+    return [
+        {
+            id: ids.asset,
+            filename: 'brot.jpg',
+            mimeType: 'image/jpeg',
+            size: 12345,
+            width: 1600,
+            height: 900,
+            alt: 'Ein Brot',
+            focalPoint: { x: 0.5, y: 0.25 },
+            hash: 'a'.repeat(64),
+            url: 'https://cms.example.test/files/01jdemoasset000000000000000/brot.jpg?signature=abc',
+            published: true,
+            updatedAt: '2026-12-02T10:00:00Z',
+        },
+    ];
+}
 
 export function space(overrides: Partial<ApiSpace> = {}): ApiSpace {
     return {
@@ -22,7 +42,7 @@ export function space(overrides: Partial<ApiSpace> = {}): ApiSpace {
     };
 }
 
-const base = { locale: 'de', translationGroup: null, version: 1, schemaVersion: 1, updatedAt: '2026-12-02T10:00:00Z' };
+const base = { locale: 'de', translationGroup: null, parent: null, version: 1, schemaVersion: 1, updatedAt: '2026-12-02T10:00:00Z' };
 
 export function entries(): ApiEntry[] {
     return [
@@ -179,6 +199,12 @@ export function deliveryRoutes(spaceOverrides: Partial<ApiSpace> = {}, perPage =
                     },
                 },
             };
+        },
+        'GET /v1/assets': (url: URL) => {
+            const wanted = (url.searchParams.get('ids') ?? '').split(',');
+            const data = assets().filter((asset) => wanted.includes(asset.id));
+
+            return { body: { data, meta: { page: 1, perPage: 100, total: data.length, lastPage: 1 } } };
         },
         'GET /v1/globals': (url: URL) => ({
             body: {

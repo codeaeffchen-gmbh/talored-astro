@@ -25,14 +25,14 @@ const tokens = {
 };
 const failures = [];
 
-function build(token) {
+function build(token, target = 'production') {
     rmSync('dist', { recursive: true, force: true });
 
     return new Promise((resolve, reject) => {
         let output = '';
         const child = spawn('npx', ['astro', 'build'], {
             stdio: ['ignore', 'pipe', 'pipe'],
-            env: { ...process.env, TALORED_API_URL: apiUrl, TALORED_TOKEN: token, TALORED_RELEASE: '', TALORED_REVISION: '', TALORED_FULL_SYNC: '' },
+            env: { ...process.env, TALORED_API_URL: apiUrl, TALORED_TOKEN: token, TALORED_TARGET: target, TALORED_RELEASE: '', TALORED_REVISION: '', TALORED_FULL_SYNC: '' },
         });
 
         for (const stream of [child.stdout, child.stderr]) {
@@ -54,10 +54,14 @@ const check = (label, condition) => {
 
 if (phase === 'initial') {
     rmSync('.astro/data-store.json', { force: true });
-    const previewLog = await build(tokens.preview);
+    const previewLog = await build(tokens.preview, 'preview');
+    const previewHome = read('index.html') ?? '';
     check('preview: synced the drafts (revision)', /revision \d+ \(drafts\)/.test(previewLog));
-    check('preview: draft headline', (read('index.html') ?? '').includes('jetzt auch sonntags'));
+    check('preview: draft headline', previewHome.includes('jetzt auch sonntags'));
     check('preview: draft-only blog post', read('blog/sonntagsbroetchen/index.html') !== null);
+    check('preview: draft subpage in the page tree', read('ueber-uns/team/index.html') !== null);
+    check('preview: links point into /_preview/', previewHome.includes('href="/_preview/ueber-uns"'));
+    check('preview: noindex (meta tag and headers)', previewHome.includes('name="robots" content="noindex') && (read('.htaccess') ?? '').includes('noindex'));
 
     // A fresh store for the delivery builds of the next phases.
     rmSync('.astro/data-store.json', { force: true });
@@ -68,11 +72,14 @@ if (phase === 'initial') {
     check('delivery: blog post rendered', read('blog/neues-roggenbrot/index.html') !== null);
     check('delivery: no draft-only post', read('blog/sonntagsbroetchen/index.html') === null);
     check('delivery: settings global in the layout', home.includes('Bäckerei Brotzeit'));
+    check('delivery: hero image downloaded and optimised', /<img[^>]+src="\/_astro\/[^"]+\.webp"[^>]*alt="Frisches Sauerteigbrot/.test(home));
+    check('delivery: no draft subpage, no noindex', read('ueber-uns/team/index.html') === null && !home.includes('noindex') && read('.htaccess') === null);
 } else if (phase === 'published') {
     const log = await build(tokens.delivery);
     check('release 2: full sync (a new entry)', /release 2: \d+ entries/.test(log) && !log.includes('incremental sync'));
     check('release 2: published headline', (read('index.html') ?? '').includes('jetzt auch sonntags'));
     check('release 2: new blog post', read('blog/sonntagsbroetchen/index.html') !== null);
+    check('release 2: subpage at its tree URL', (read('ueber-uns/team/index.html') ?? '').includes('Wer hier backt'));
 } else if (phase === 'incremental') {
     const log = await build(tokens.delivery);
     check('release 3: incremental sync', /release 3: incremental sync/.test(log));

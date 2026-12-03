@@ -14,8 +14,8 @@ info:
 
         Authentication: `Authorization: Bearer <token>`. A token belongs to one space and
         has one scope: `delivery` (published content), `preview` (published content and
-        drafts) or `management` (schemas; content management from M3 on). Requests are
-        rate limited per token.
+        drafts) or `management` (schemas and the Management API under `/v1/manage`).
+        Requests are rate limited per token.
 
         Content field values follow the space's schema; see docs/schema-format.md.
 servers:
@@ -155,6 +155,379 @@ paths:
                     $ref: '#/components/responses/ValidationFailed'
                 '429':
                     $ref: '#/components/responses/TooManyRequests'
+    /v1/assets:
+        get:
+            operationId: listAssets
+            summary: Assets (metadata and file URLs) for builds
+            description: |
+                Delivery tokens only get assets used by published content; preview tokens also get
+                assets only drafts use. `url` is a signed, unguessable file URL that stays the same
+                between requests (astro:assets downloads it; its image cache is keyed by URL).
+                Ordered by ID.
+            parameters:
+                - name: ids
+                  in: query
+                  description: Comma-separated asset IDs (at most 200). Unknown or hidden IDs are left out.
+                  schema:
+                      type: string
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      default: 1
+                - name: perPage
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 100
+                      default: 100
+            responses:
+                '200':
+                    description: One page of assets
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data, meta]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/Asset'
+                                    meta:
+                                        $ref: '#/components/schemas/PageMeta'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/assets/{asset}:
+        get:
+            operationId: getAsset
+            summary: One asset
+            parameters:
+                - name: asset
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+            responses:
+                '200':
+                    description: The asset
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/Asset'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/manage/entries:
+        get:
+            operationId: manageListEntries
+            summary: Entries in their draft state (management token)
+            parameters:
+                - name: type
+                  in: query
+                  schema:
+                      type: string
+                - $ref: '#/components/parameters/Locale'
+                - name: status
+                  in: query
+                  schema:
+                      $ref: '#/components/schemas/EntryStatus'
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      default: 1
+                - name: perPage
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 100
+                      default: 100
+            responses:
+                '200':
+                    description: One page of entries
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data, meta]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/DraftEntrySummary'
+                                    meta:
+                                        $ref: '#/components/schemas/PageMeta'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+        post:
+            operationId: manageCreateEntry
+            summary: Create an entry as a draft (management token)
+            description: Content is validated against the current schema (docs/schema-format.md); errors are keyed by path, e.g. `content.body.0.headline`.
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [type, title, slug, content]
+                            properties:
+                                type:
+                                    type: string
+                                locale:
+                                    type: string
+                                    description: Default locale of the space when left out.
+                                title:
+                                    type: string
+                                slug:
+                                    type: string
+                                    description: Empty for the homepage of a routable type.
+                                parent:
+                                    type: string
+                                    nullable: true
+                                    description: Parent entry (page trees only).
+                                content:
+                                    $ref: '#/components/schemas/Content'
+            responses:
+                '201':
+                    description: The new entry
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/DraftEntry'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/manage/entries/{entry}:
+        parameters:
+            - name: entry
+              in: path
+              required: true
+              schema:
+                  type: string
+        get:
+            operationId: manageGetEntry
+            summary: One entry in its draft state (management token)
+            responses:
+                '200':
+                    description: The entry
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/DraftEntry'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+        put:
+            operationId: manageUpdateEntry
+            summary: Save a new draft of an entry (management token)
+            description: Keys left out keep their draft value. `content` replaces the whole content (send what `GET` returned, changed).
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            properties:
+                                title:
+                                    type: string
+                                slug:
+                                    type: string
+                                parent:
+                                    type: string
+                                    nullable: true
+                                content:
+                                    $ref: '#/components/schemas/Content'
+            responses:
+                '200':
+                    description: The entry after saving
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/DraftEntry'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+        delete:
+            operationId: manageDeleteEntry
+            summary: Delete an entry (management token)
+            description: A published entry stays live until the deletion is published; an entry that was never published is removed at once. Pages with subpages can't be deleted (422).
+            responses:
+                '204':
+                    description: Deleted
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '404':
+                    $ref: '#/components/responses/NotFound'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/manage/globals:
+        get:
+            operationId: manageListGlobals
+            summary: Globals in their draft state (management token)
+            responses:
+                '200':
+                    description: All globals
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/DraftEntry'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/manage/globals/{name}:
+        put:
+            operationId: manageUpdateGlobal
+            summary: Save a new draft of a global (management token)
+            parameters:
+                - name: name
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [content]
+                            properties:
+                                locale:
+                                    type: string
+                                content:
+                                    $ref: '#/components/schemas/Content'
+            responses:
+                '200':
+                    description: The global after saving
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        $ref: '#/components/schemas/DraftEntry'
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
+    /v1/manage/releases:
+        post:
+            operationId: managePublish
+            summary: Publish pending changes as a release (management token)
+            description: All pending changes, or only `entries`. `data` is null when there was nothing to publish. Publishing starts the (debounced) production build.
+            requestBody:
+                required: false
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            properties:
+                                entries:
+                                    type: array
+                                    items:
+                                        type: string
+            responses:
+                '200':
+                    description: The new release, or null
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                required: [data]
+                                properties:
+                                    data:
+                                        type: object
+                                        nullable: true
+                                        required: [number, publishedAt, entries]
+                                        properties:
+                                            number:
+                                                type: integer
+                                            publishedAt:
+                                                type: string
+                                                format: date-time
+                                            entries:
+                                                type: integer
+                '401':
+                    $ref: '#/components/responses/Unauthenticated'
+                '403':
+                    $ref: '#/components/responses/Forbidden'
+                '422':
+                    $ref: '#/components/responses/ValidationFailed'
+                '429':
+                    $ref: '#/components/responses/TooManyRequests'
     /v1/schema:
         get:
             operationId: getSchema
@@ -285,7 +658,7 @@ components:
                     schema:
                         $ref: '#/components/schemas/Error'
         NotFound:
-            description: Unknown release
+            description: Unknown release, entry or asset
             content:
                 application/json:
                     schema:
@@ -402,6 +775,7 @@ components:
                     translationGroup,
                     title,
                     slug,
+                    parent,
                     url,
                     content,
                     version,
@@ -425,10 +799,14 @@ components:
                     type: string
                 slug:
                     type: string
+                parent:
+                    type: string
+                    nullable: true
+                    description: Parent entry ID (page trees, `tree` content types); null at the top level and for other types.
                 url:
                     type: string
                     nullable: true
-                    description: Computed by the CMS; null for non-routable content types.
+                    description: Computed by the CMS (page trees include the parents' slugs); null for non-routable content types.
                 content:
                     $ref: '#/components/schemas/Content'
                 version:
@@ -464,6 +842,173 @@ components:
             type: object
             description: Field values as defined by the schema (docs/schema-format.md), normalised to the current schema version.
             additionalProperties: true
+        PageMeta:
+            type: object
+            required: [page, perPage, total, lastPage]
+            properties:
+                page:
+                    type: integer
+                perPage:
+                    type: integer
+                total:
+                    type: integer
+                lastPage:
+                    type: integer
+        Asset:
+            type: object
+            required:
+                [
+                    id,
+                    filename,
+                    mimeType,
+                    size,
+                    width,
+                    height,
+                    alt,
+                    focalPoint,
+                    hash,
+                    url,
+                    published,
+                    updatedAt,
+                ]
+            properties:
+                id:
+                    type: string
+                    description: Stable asset ID; content stores it (asset fields, rich text `image` nodes).
+                filename:
+                    type: string
+                mimeType:
+                    type: string
+                    example: image/jpeg
+                size:
+                    type: integer
+                    description: Bytes
+                width:
+                    type: integer
+                    nullable: true
+                    description: Pixels (images; SVGs from their size or viewBox when present)
+                height:
+                    type: integer
+                    nullable: true
+                alt:
+                    type: string
+                    nullable: true
+                focalPoint:
+                    type: object
+                    nullable: true
+                    description: Where to keep the subject when cropping, 0..1 from the left / top.
+                    required: [x, y]
+                    properties:
+                        x:
+                            type: number
+                        y:
+                            type: number
+                hash:
+                    type: string
+                    description: sha256 of the file
+                url:
+                    type: string
+                    description: Signed file URL, the same for every request.
+                published:
+                    type: boolean
+                    description: Used by published content (only preview tokens see unpublished assets).
+                updatedAt:
+                    type: string
+                    format: date-time
+        EntryStatus:
+            type: string
+            enum: [new, changed, published, deleted]
+            description: 'new: never published; changed: the draft differs from the published version; deleted: the draft deletes the entry.'
+        DraftEntrySummary:
+            type: object
+            required:
+                [
+                    id,
+                    kind,
+                    type,
+                    locale,
+                    title,
+                    slug,
+                    parent,
+                    position,
+                    url,
+                    status,
+                    updatedAt,
+                    publishedAt,
+                ]
+            properties:
+                id:
+                    type: string
+                kind:
+                    type: string
+                    enum: [entry, global]
+                type:
+                    type: string
+                    description: Content type (or global) name.
+                locale:
+                    type: string
+                title:
+                    type: string
+                slug:
+                    type: string
+                parent:
+                    type: string
+                    nullable: true
+                position:
+                    type: integer
+                    description: Order among siblings in the page tree.
+                url:
+                    type: string
+                    nullable: true
+                    description: The URL of the draft.
+                status:
+                    $ref: '#/components/schemas/EntryStatus'
+                updatedAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+                publishedAt:
+                    type: string
+                    format: date-time
+                    nullable: true
+        DraftEntry:
+            allOf:
+                - $ref: '#/components/schemas/DraftEntrySummary'
+                - type: object
+                  required:
+                      [
+                          content,
+                          orphaned,
+                          draftVersion,
+                          publishedVersion,
+                          schemaVersion,
+                          knownType,
+                      ]
+                  properties:
+                      content:
+                          $ref: '#/components/schemas/Content'
+                      orphaned:
+                          type: array
+                          description: Data of fields and blocks the current schema no longer has. Kept in the stored versions; not part of `content`, so the next save leaves it out.
+                          items:
+                              type: object
+                              required: [path, value]
+                              properties:
+                                  path:
+                                      type: string
+                                  value: {}
+                      draftVersion:
+                          type: integer
+                          nullable: true
+                      publishedVersion:
+                          type: integer
+                          nullable: true
+                      schemaVersion:
+                          type: integer
+                          nullable: true
+                      knownType:
+                          type: boolean
+                          description: False when the current schema no longer has this type.
         SchemaDefinition:
             type: object
             description: Output of defineBlock() / defineContentType() / defineGlobal(), see docs/schema-format.md. Validated in full by the server.
@@ -531,6 +1076,7 @@ components:
                         - contentType.removed
                         - contentType.pathChanged
                         - contentType.routableChanged
+                        - contentType.treeChanged
                         - global.added
                         - global.removed
                         - field.added

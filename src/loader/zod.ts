@@ -22,6 +22,17 @@ const richTextDoc = z.custom<RichTextDoc>(
     { message: 'Expected a rich text document' },
 );
 
+const asset = z.object({
+    id: z.string(),
+    url: z.string(),
+    filename: z.string(),
+    mimeType: z.string(),
+    width: z.number().nullable(),
+    height: z.number().nullable(),
+    alt: z.string(),
+    focalPoint: z.object({ x: z.number(), y: z.number() }).nullable(),
+});
+
 const link = z.union([
     z
         .object({
@@ -91,7 +102,7 @@ export function fieldSchema(field: Field, blocks: Map<string, BlockDefinition>):
         case 'richtext':
             return nullableUnless(field, richTextDoc);
         case 'asset':
-            return z.object({ id: z.string() }).nullable();
+            return asset.nullable();
         case 'link':
             return link.nullable();
         case 'group':

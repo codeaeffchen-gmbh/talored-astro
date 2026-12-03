@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { InferBlock, InferEntry, InferGlobal, ResolvedLink, ResolvedReference, RichTextDoc } from '../src/index.js';
+import type { InferBlock, InferEntry, InferGlobal, ResolvedAsset, ResolvedLink, ResolvedReference, RichTextDoc } from '../src/index.js';
 import { blogPost, faq, hero, page, settings, teamMember } from './fixtures/config.js';
 
 describe('inferred data types', () => {
@@ -11,7 +11,7 @@ describe('inferred data types', () => {
         expectTypeOf<Hero['tagline']>().toEqualTypeOf<string | null>();
         expectTypeOf<Hero['background']>().toEqualTypeOf<'peach' | 'yellow' | 'lime' | 'blue' | 'lavender'>();
         expectTypeOf<Hero['buttonLink']>().toEqualTypeOf<ResolvedLink | null>();
-        expectTypeOf<Hero['image']>().toEqualTypeOf<{ id: string } | null>();
+        expectTypeOf<Hero['image']>().toEqualTypeOf<ResolvedAsset | null>();
     });
 
     it('types lists, blocks and rich text', () => {

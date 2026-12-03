@@ -104,4 +104,15 @@ describe('local validation', () => {
             toSchemaJson(defineConfig({ contentTypes: [defineContentType({ name: 'page', fields: { body: f.blocks({ allowed: [a, b] }) } })] })),
         ).toThrowError(/Two different blocks are named "hero"/);
     });
+
+    it('sends tree: true for page trees and rejects it on non-routable types', () => {
+        const json = toSchemaJson(
+            defineConfig({ contentTypes: [defineContentType({ name: 'page', routable: true, tree: true, path: '/{slug}', fields: {} })] }),
+        );
+
+        expect(json.contentTypes[0]).toEqual({ name: 'page', routable: true, tree: true, path: '/{slug}', fields: {} });
+        expect(() => toSchemaJson(defineConfig({ contentTypes: [defineContentType({ name: 'team', tree: true, fields: {} })] }))).toThrowError(
+            /only routable content types can be a page tree/,
+        );
+    });
 });

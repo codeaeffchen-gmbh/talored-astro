@@ -137,6 +137,8 @@ describe('talored init', () => {
             expect(existsSync(join(dir, file)), file).toBe(true);
         }
         expect(readFileSync(join(dir, '.env.example'), 'utf8')).toMatch(/^SITE=1\n\n# Talored CMS[\s\S]*TALORED_TOKEN=/);
+        expect(readFileSync(join(dir, 'astro.config.mjs'), 'utf8')).toContain('integrations: [talored()]');
+        expect(readFileSync(join(dir, 'src/pages/[...slug].astro'), 'utf8')).toContain('import.meta.env.TALORED_PREVIEW');
 
         const again = capture();
         await runCli(['init'], { cwd: dir, out: again });
@@ -153,6 +155,17 @@ describe('talored init', () => {
         expect(existsSync(join(dir, 'src/pages/[...slug].astro'))).toBe(true);
         expect(readFileSync(join(dir, 'src/pages/blog/[slug].astro'), 'utf8')).toContain("routeParams(entry.data.url, '/blog/[slug]')");
         expect(out.text()).toContain('skipped  talored.config.ts (exists)');
+    });
+
+    it('asks to add the integration to an existing Astro config instead of changing it', async () => {
+        const dir = site();
+        writeFileSync(join(dir, 'astro.config.mjs'), "export default {};\n");
+        const out = capture();
+
+        await runCli(['init'], { cwd: dir, out });
+
+        expect(readFileSync(join(dir, 'astro.config.mjs'), 'utf8')).toBe('export default {};\n');
+        expect(out.text()).toContain("import talored from '@talored/astro/integration'");
     });
 
     it('writes the GitHub workflow the CMS starts', async () => {

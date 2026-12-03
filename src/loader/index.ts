@@ -24,12 +24,14 @@ import {
     type SyncState,
 } from './sync.js';
 import { entrySchema, globalSchema } from './zod.js';
+import { collectAssetIds, fetchAssets } from './assets.js';
 
 export { getSnapshot, fetchSnapshot, fetchDelta, resolvePin, clearSnapshotCache } from './snapshot.js';
 export type { Snapshot, SnapshotOptions, Pin, Delta } from './snapshot.js';
 export { planSync, readSyncState, SYNC_META_KEY } from './sync.js';
 export type { SyncPlan, SyncState } from './sync.js';
-export { resolveFields } from './resolve.js';
+export { resolveFields, withBase } from './resolve.js';
+export { collectAssetIds, fetchAssets, clearAssetCache } from './assets.js';
 export type { ResolveContext, IndexedEntry } from './resolve.js';
 export { TaloredApiError } from '../api/client.js';
 
@@ -239,11 +241,18 @@ function contentTypeLoader(
             }
 
             const mine = entries.filter((item) => item.type === type.name);
+            const ids = new Set<string>();
+
+            for (const entry of mine) collectAssetIds(type.fields, entry.content, blocks, ids);
+
+            const assets = ids.size > 0 ? await fetchAssets(snapshotOptions(options, context), ids) : new Map();
 
             for (const entry of mine) {
                 const content = resolveFields(type.fields, entry.content, {
                     index,
                     blocks,
+                    assets,
+                    base: context.config.base,
                     label: `${type.name} "${entry.title}" (${entry.id})`,
                     warn: warnFor(entry.id),
                 });
@@ -286,10 +295,19 @@ function globalLoader(
 
             context.store.clear();
 
-            for (const item of all.filter((candidate) => candidate.name === global.name)) {
+            const mine = all.filter((candidate) => candidate.name === global.name);
+            const ids = new Set<string>();
+
+            for (const item of mine) collectAssetIds(global.fields, item.content, blocks, ids);
+
+            const assets = ids.size > 0 ? await fetchAssets(snapshotOptions(options, context), ids) : new Map();
+
+            for (const item of mine) {
                 const content = resolveFields(global.fields, item.content, {
                     index,
                     blocks,
+                    assets,
+                    base: context.config.base,
                     label: `global ${global.name} (${item.locale})`,
                     warn: warnFor(item.locale),
                 });

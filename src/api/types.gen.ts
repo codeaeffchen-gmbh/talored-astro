@@ -66,6 +66,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Assets (metadata and file URLs) for builds
+         * @description Delivery tokens only get assets used by published content; preview tokens also get
+         *     assets only drafts use. `url` is a signed, unguessable file URL that stays the same
+         *     between requests (astro:assets downloads it; its image cache is keyed by URL).
+         *     Ordered by ID.
+         */
+        get: operations["listAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assets/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One asset */
+        get: operations["getAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/manage/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entries in their draft state (management token) */
+        get: operations["manageListEntries"];
+        put?: never;
+        /**
+         * Create an entry as a draft (management token)
+         * @description Content is validated against the current schema (docs/schema-format.md); errors are keyed by path, e.g. `content.body.0.headline`.
+         */
+        post: operations["manageCreateEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/manage/entries/{entry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        /** One entry in its draft state (management token) */
+        get: operations["manageGetEntry"];
+        /**
+         * Save a new draft of an entry (management token)
+         * @description Keys left out keep their draft value. `content` replaces the whole content (send what `GET` returned, changed).
+         */
+        put: operations["manageUpdateEntry"];
+        post?: never;
+        /**
+         * Delete an entry (management token)
+         * @description A published entry stays live until the deletion is published; an entry that was never published is removed at once. Pages with subpages can't be deleted (422).
+         */
+        delete: operations["manageDeleteEntry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/manage/globals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Globals in their draft state (management token) */
+        get: operations["manageListGlobals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/manage/globals/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a new draft of a global (management token) */
+        put: operations["manageUpdateGlobal"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/manage/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish pending changes as a release (management token)
+         * @description All pending changes, or only `entries`. `data` is null when there was nothing to publish. Publishing starts the (debounced) production build.
+         */
+        post: operations["managePublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/schema": {
         parameters: {
             query?: never;
@@ -145,7 +287,9 @@ export interface components {
             translationGroup: string | null;
             title: string;
             slug: string;
-            /** @description Computed by the CMS; null for non-routable content types. */
+            /** @description Parent entry ID (page trees, `tree` content types); null at the top level and for other types. */
+            parent: string | null;
+            /** @description Computed by the CMS (page trees include the parents' slugs); null for non-routable content types. */
             url: string | null;
             content: components["schemas"]["Content"];
             /** @description Entry version number of this content. */
@@ -168,6 +312,76 @@ export interface components {
         /** @description Field values as defined by the schema (docs/schema-format.md), normalised to the current schema version. */
         Content: {
             [key: string]: unknown;
+        };
+        PageMeta: {
+            page: number;
+            perPage: number;
+            total: number;
+            lastPage: number;
+        };
+        Asset: {
+            /** @description Stable asset ID; content stores it (asset fields, rich text `image` nodes). */
+            id: string;
+            filename: string;
+            /** @example image/jpeg */
+            mimeType: string;
+            /** @description Bytes */
+            size: number;
+            /** @description Pixels (images; SVGs from their size or viewBox when present) */
+            width: number | null;
+            height: number | null;
+            alt: string | null;
+            /** @description Where to keep the subject when cropping, 0..1 from the left / top. */
+            focalPoint: {
+                x: number;
+                y: number;
+            } | null;
+            /** @description sha256 of the file */
+            hash: string;
+            /** @description Signed file URL, the same for every request. */
+            url: string;
+            /** @description Used by published content (only preview tokens see unpublished assets). */
+            published: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /**
+         * @description new: never published; changed: the draft differs from the published version; deleted: the draft deletes the entry.
+         * @enum {string}
+         */
+        EntryStatus: "new" | "changed" | "published" | "deleted";
+        DraftEntrySummary: {
+            id: string;
+            /** @enum {string} */
+            kind: "entry" | "global";
+            /** @description Content type (or global) name. */
+            type: string;
+            locale: string;
+            title: string;
+            slug: string;
+            parent: string | null;
+            /** @description Order among siblings in the page tree. */
+            position: number;
+            /** @description The URL of the draft. */
+            url: string | null;
+            status: components["schemas"]["EntryStatus"];
+            /** Format: date-time */
+            updatedAt: string | null;
+            /** Format: date-time */
+            publishedAt: string | null;
+        };
+        DraftEntry: components["schemas"]["DraftEntrySummary"] & {
+            content: components["schemas"]["Content"];
+            /** @description Data of fields and blocks the current schema no longer has. Kept in the stored versions; not part of `content`, so the next save leaves it out. */
+            orphaned: {
+                path: string;
+                value: unknown;
+            }[];
+            draftVersion: number | null;
+            publishedVersion: number | null;
+            schemaVersion: number | null;
+            /** @description False when the current schema no longer has this type. */
+            knownType: boolean;
         };
         /** @description Output of defineBlock() / defineContentType() / defineGlobal(), see docs/schema-format.md. Validated in full by the server. */
         SchemaDefinition: {
@@ -200,7 +414,7 @@ export interface components {
         };
         SchemaChange: {
             /** @enum {string} */
-            kind: "block.added" | "block.removed" | "contentType.added" | "contentType.removed" | "contentType.pathChanged" | "contentType.routableChanged" | "global.added" | "global.removed" | "field.added" | "field.removed" | "field.renamed" | "field.typeChanged" | "field.optionsRemoved" | "field.requiredAdded" | "field.changed";
+            kind: "block.added" | "block.removed" | "contentType.added" | "contentType.removed" | "contentType.pathChanged" | "contentType.routableChanged" | "contentType.treeChanged" | "global.added" | "global.removed" | "field.added" | "field.removed" | "field.renamed" | "field.typeChanged" | "field.optionsRemoved" | "field.requiredAdded" | "field.changed";
             /**
              * @description `block:<name>`, `contentType:<name>` or `global:<name>`.
              * @example block:hero
@@ -236,7 +450,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Unknown release */
+        /** @description Unknown release, entry or asset */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -402,6 +616,328 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAssets: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated asset IDs (at most 200). Unknown or hidden IDs are left out. */
+                ids?: string;
+                page?: number;
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of assets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Asset"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The asset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Asset"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageListEntries: {
+        parameters: {
+            query?: {
+                type?: string;
+                /** @description Only entries in this locale. */
+                locale?: components["parameters"]["Locale"];
+                status?: components["schemas"]["EntryStatus"];
+                page?: number;
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DraftEntrySummary"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageCreateEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    type: string;
+                    /** @description Default locale of the space when left out. */
+                    locale?: string;
+                    title: string;
+                    /** @description Empty for the homepage of a routable type. */
+                    slug: string;
+                    /** @description Parent entry (page trees only). */
+                    parent?: string | null;
+                    content: components["schemas"]["Content"];
+                };
+            };
+        };
+        responses: {
+            /** @description The new entry */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DraftEntry"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageGetEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DraftEntry"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageUpdateEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    slug?: string;
+                    parent?: string | null;
+                    content?: components["schemas"]["Content"];
+                };
+            };
+        };
+        responses: {
+            /** @description The entry after saving */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DraftEntry"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageDeleteEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageListGlobals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All globals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DraftEntry"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    manageUpdateGlobal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    locale?: string;
+                    content: components["schemas"]["Content"];
+                };
+            };
+        };
+        responses: {
+            /** @description The global after saving */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DraftEntry"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    managePublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    entries?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The new release, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            number: number;
+                            /** Format: date-time */
+                            publishedAt: string;
+                            entries: number;
+                        } | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };

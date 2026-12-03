@@ -161,6 +161,12 @@ export interface ContentTypeDefinition<
     routable: R;
     /** Required when routable, e.g. `/{slug}` or `/blog/{slug}`. */
     path?: string;
+    /**
+     * Entries form a page tree (routable types only): `{slug}` becomes the slugs of
+     * the parents and the entry, e.g. `/leistungen/webdesign`. Editors arrange the
+     * tree by drag and drop; the CMS computes the URLs.
+     */
+    tree?: boolean;
     fields: F;
 }
 
@@ -198,6 +204,7 @@ export interface SchemaJsonOwner {
     label?: string;
     description?: string;
     routable?: boolean;
+    tree?: boolean;
     path?: string;
     fields: Record<string, SchemaJsonField>;
 }

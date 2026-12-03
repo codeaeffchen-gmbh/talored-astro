@@ -4,6 +4,7 @@ export type ApiSpace = components['schemas']['Space'];
 export type ApiEntry = components['schemas']['Entry'];
 export type ApiGlobal = components['schemas']['Global'];
 export type ApiPin = components['schemas']['Pin'];
+export type ApiAsset = components['schemas']['Asset'];
 export type ApiSchemaVersion = components['schemas']['SchemaVersion'];
 export type ApiSchemaPushResult = components['schemas']['SchemaPushResult'];
 export type ApiSchemaChange = components['schemas']['SchemaChange'];

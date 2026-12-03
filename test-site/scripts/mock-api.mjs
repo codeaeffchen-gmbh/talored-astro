@@ -16,7 +16,7 @@ const ids = {
     ada: '01JMOCKADA00000000000000000',
 };
 const at = '2026-12-02T10:00:00Z';
-const base = { locale: 'de', translationGroup: null, schemaVersion: 1, updatedAt: at };
+const base = { locale: 'de', translationGroup: null, parent: null, schemaVersion: 1, updatedAt: at };
 const doc = (...content) => ({ type: 'doc', content });
 const p = (...content) => ({ type: 'paragraph', content });
 const t = (text, marks) => (marks ? { type: 'text', text, marks } : { type: 'text', text });
@@ -134,6 +134,28 @@ export function handle(request) {
     }
 
     if (url.pathname === '/v1/globals') return [200, { data: globals, meta: pin }];
+
+    if (url.pathname === '/v1/assets') {
+        // An SVG: rendered as it is (no download / optimisation needed without the CMS).
+        const origin = `http://${request.headers.host ?? '127.0.0.1'}`;
+        const asset = {
+            id: '01JMOCKASSET000000000000000',
+            filename: 'brot.svg',
+            mimeType: 'image/svg+xml',
+            size: 120,
+            width: 160,
+            height: 90,
+            alt: 'Ein Brot',
+            focalPoint: null,
+            hash: '0'.repeat(64),
+            url: `${origin}/files/brot.svg`,
+            published: true,
+            updatedAt: at,
+        };
+        const data = (url.searchParams.get('ids') ?? '').split(',').includes(asset.id) ? [asset] : [];
+
+        return [200, { data, meta: { page: 1, perPage: 100, total: data.length, lastPage: 1 } }];
+    }
 
     return [404, { message: 'Not found.' }];
 }

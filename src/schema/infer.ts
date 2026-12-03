@@ -47,9 +47,23 @@ export interface ResolvedReference<C extends string = string> {
     url: string | null;
 }
 
-/** An `asset` field. URL and metadata follow in M3. */
+/**
+ * An `asset` field after resolution. `url` is the file in the CMS (signed, stable);
+ * pass the asset to `<TaloredImage>` (or `src`/`width`/`height` to astro:assets'
+ * `<Image>`) so it is downloaded and optimised at build time.
+ */
 export interface ResolvedAsset {
     id: string;
+    url: string;
+    filename: string;
+    mimeType: string;
+    /** Pixels; null for files without dimensions (PDF, SVG without size). */
+    width: number | null;
+    height: number | null;
+    /** Alt text from the asset library ('' when none was set). */
+    alt: string;
+    /** 0..1 from the left / top: keep this spot visible when cropping. */
+    focalPoint: { x: number; y: number } | null;
 }
 
 type HasDefault<F> = F extends { default: unknown } ? true : false;

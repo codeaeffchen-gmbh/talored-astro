@@ -17,7 +17,19 @@ const ENV_LINES = [
     '# Optional: build exactly this release (production) or revision (preview).',
     '# TALORED_RELEASE=',
     '# TALORED_REVISION=',
+    '# preview: build for /_preview/ with noindex (set by the build workflow).',
+    '# TALORED_TARGET=preview',
 ];
+
+const ASTRO_CONFIG = `import { defineConfig } from 'astro/config';
+import talored from '@talored/astro/integration';
+
+// talored(): images from the CMS are optimised at build time (image.remotePatterns),
+// preview builds (TALORED_TARGET=preview) go to /_preview/ with noindex.
+export default defineConfig({
+    integrations: [talored()],
+});
+`;
 
 const CONFIG = `import { defineConfig, defineContentType, f } from '@talored/astro/schema';
 import hero from './src/blocks/hero/hero.schema';
@@ -105,6 +117,7 @@ const { entry } = Astro.props;
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {import.meta.env.TALORED_PREVIEW && <meta name="robots" content="noindex, nofollow" />}
         <title>{entry.data.title}</title>
     </head>
     <body>
@@ -137,6 +150,7 @@ const { entry } = Astro.props;
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {import.meta.env.TALORED_PREVIEW && <meta name="robots" content="noindex, nofollow" />}
         <title>{entry.data.title}</title>
     </head>
     <body>
@@ -201,6 +215,18 @@ export async function init(cwd: string, out: Output, options: { deploy?: string 
     }
 
     write('src/content.config.ts', CONTENT_CONFIG);
+
+    const astroConfig = ['astro.config.mjs', 'astro.config.ts', 'astro.config.mts', 'astro.config.js'].find((file) => existsSync(join(cwd, file)));
+
+    if (astroConfig === undefined) {
+        write('astro.config.mjs', ASTRO_CONFIG);
+    } else if (!readFileSync(join(cwd, astroConfig), 'utf8').includes('@talored/astro/integration')) {
+        out.log(
+            `Note: add the Talored integration to ${astroConfig} (images from the CMS, preview builds):\n` +
+                "  import talored from '@talored/astro/integration';\n" +
+                '  export default defineConfig({ integrations: [talored()] });',
+        );
+    }
     write('.github/workflows/talored.yml', workflowFile(options.deploy as DeployExample | undefined));
 
     let config: TaloredConfig;
