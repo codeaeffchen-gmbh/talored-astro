@@ -1,0 +1,29 @@
+---
+/**
+ * Checkbox of <TaloredForm>, also the privacy checkbox (with a link to the
+ * privacy page). Replaceable with the `components` prop, see Input.astro.
+ */
+import type { FormViewField, FormMessages } from '../../dist/forms/view.js';
+
+interface Props {
+    field: FormViewField;
+    messages: FormMessages;
+}
+
+const { field, messages } = Astro.props;
+---
+
+<label class="talored-form__choice" for={field.inputId}>
+    <input type="checkbox" id={field.inputId} name={field.key} value="1" required={field.required} aria-describedby={field.describedBy} />
+    <span>
+        {field.label}{
+            field.privacyUrl && (
+                <>
+                    {' '}
+                    (<a href={field.privacyUrl} target="_blank" rel="noopener">{messages.privacyLink}</a>)
+                </>
+            )
+        }{field.required && <span class="talored-form__required" aria-hidden="true"> *</span>}
+    </span>
+</label>
+{field.help && <p id={field.helpId} class="talored-form__help">{field.help}</p>}

@@ -1,0 +1,25 @@
+---
+/** Text area of <TaloredForm> (replaceable with the `components` prop, see Input.astro). */
+import type { FormViewField, FormMessages } from '../../dist/forms/view.js';
+
+interface Props {
+    field: FormViewField;
+    messages: FormMessages;
+}
+
+const { field } = Astro.props;
+---
+
+<label class="talored-form__label" for={field.inputId}>
+    {field.label}{field.required && <span class="talored-form__required" aria-hidden="true"> *</span>}
+</label>
+<textarea
+    id={field.inputId}
+    name={field.key}
+    class="talored-form__input"
+    rows="6"
+    placeholder={field.placeholder ?? undefined}
+    required={field.required}
+    aria-describedby={field.describedBy}
+></textarea>
+{field.help && <p id={field.helpId} class="talored-form__help">{field.help}</p>}

@@ -1,0 +1,1888 @@
+{
+    "$comment": "Conformance cases for form rules and submission checks (docs/forms.md). Source of truth: the talored app repo (openapi/forms-conformance.json); talored-astro keeps a copy (npm run sync:api). Input and value strings may be {\"$repeat\": [string, count]} or {\"$concat\": [parts...]}: expand them before use. A missing input key means the field was not sent.",
+    "version": 1,
+    "rules": [
+        {
+            "name": "contact form: order kept, privacy last, items without key or with unknown type left out, options only for select and radio",
+            "id": "01JDFORMCONTACT00000000000",
+            "content": {
+                "intro": "Schreiben Sie uns",
+                "fields": [
+                    {
+                        "_key": "a1",
+                        "type": "text",
+                        "label": "Name",
+                        "key": "name",
+                        "placeholder": "Ihr Name",
+                        "help": null,
+                        "required": true,
+                        "options": []
+                    },
+                    {
+                        "_key": "a2",
+                        "type": "email",
+                        "label": " E-Mail ",
+                        "key": "eMail",
+                        "placeholder": null,
+                        "help": null,
+                        "required": true,
+                        "options": []
+                    },
+                    {
+                        "_key": "a3",
+                        "type": "phone",
+                        "label": "Telefon",
+                        "key": "telefon",
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": []
+                    },
+                    {
+                        "_key": "a4",
+                        "type": "textarea",
+                        "label": "Nachricht",
+                        "key": "nachricht",
+                        "placeholder": null,
+                        "help": "Worum geht es?",
+                        "required": true,
+                        "options": []
+                    },
+                    {
+                        "_key": "a5",
+                        "type": "select",
+                        "label": "Thema",
+                        "key": "thema",
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": [
+                            {
+                                "_key": "o1",
+                                "label": "Angebot"
+                            },
+                            {
+                                "_key": "o2",
+                                "label": " Sonstiges "
+                            },
+                            {
+                                "_key": "o3",
+                                "label": ""
+                            },
+                            {
+                                "_key": "o3b",
+                                "label": null
+                            }
+                        ]
+                    },
+                    {
+                        "_key": "a6",
+                        "type": "checkbox",
+                        "label": "Newsletter",
+                        "key": "newsletter",
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": [
+                            {
+                                "_key": "o4",
+                                "label": "ignored for checkboxes"
+                            }
+                        ]
+                    },
+                    {
+                        "_key": "a7",
+                        "type": "radio",
+                        "label": "Anrede",
+                        "key": "anrede",
+                        "placeholder": null,
+                        "help": null,
+                        "required": true,
+                        "options": [
+                            {
+                                "_key": "o5",
+                                "label": "Frau"
+                            },
+                            {
+                                "_key": "o6",
+                                "label": "Herr"
+                            },
+                            {
+                                "_key": "o7",
+                                "label": "Divers"
+                            }
+                        ]
+                    },
+                    {
+                        "_key": "a8",
+                        "type": "date",
+                        "label": "Wunschtermin",
+                        "key": "wunschtermin",
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": []
+                    },
+                    {
+                        "_key": "a9",
+                        "type": "number",
+                        "label": "Personen",
+                        "key": "personen",
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": []
+                    },
+                    {
+                        "_key": "b1",
+                        "type": "text",
+                        "label": "Without key",
+                        "key": null,
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": []
+                    },
+                    {
+                        "_key": "b2",
+                        "type": "file",
+                        "label": "Unknown type",
+                        "key": "upload",
+                        "placeholder": null,
+                        "help": null,
+                        "required": false,
+                        "options": []
+                    }
+                ],
+                "privacy": {
+                    "label": "Ich stimme der Verarbeitung meiner Angaben zu.",
+                    "page": "01JDPRIVACYPAGE00000000000"
+                },
+                "recipients": [
+                    {
+                        "_key": "r1",
+                        "email": "info@example.com"
+                    }
+                ],
+                "subject": null,
+                "submitLabel": "Senden",
+                "successMessage": "Danke!"
+            },
+            "expected": {
+                "id": "01JDFORMCONTACT00000000000",
+                "fields": [
+                    {
+                        "key": "name",
+                        "type": "text",
+                        "label": "Name",
+                        "required": true
+                    },
+                    {
+                        "key": "eMail",
+                        "type": "email",
+                        "label": "E-Mail",
+                        "required": true
+                    },
+                    {
+                        "key": "telefon",
+                        "type": "phone",
+                        "label": "Telefon",
+                        "required": false
+                    },
+                    {
+                        "key": "nachricht",
+                        "type": "textarea",
+                        "label": "Nachricht",
+                        "required": true
+                    },
+                    {
+                        "key": "thema",
+                        "type": "select",
+                        "label": "Thema",
+                        "required": false,
+                        "options": ["Angebot", "Sonstiges"]
+                    },
+                    {
+                        "key": "newsletter",
+                        "type": "checkbox",
+                        "label": "Newsletter",
+                        "required": false
+                    },
+                    {
+                        "key": "anrede",
+                        "type": "radio",
+                        "label": "Anrede",
+                        "required": true,
+                        "options": ["Frau", "Herr", "Divers"]
+                    },
+                    {
+                        "key": "wunschtermin",
+                        "type": "date",
+                        "label": "Wunschtermin",
+                        "required": false
+                    },
+                    {
+                        "key": "personen",
+                        "type": "number",
+                        "label": "Personen",
+                        "required": false
+                    },
+                    {
+                        "key": "privacy",
+                        "type": "checkbox",
+                        "label": "Ich stimme der Verarbeitung meiner Angaben zu.",
+                        "required": true
+                    }
+                ]
+            }
+        },
+        {
+            "name": "empty form: only the privacy checkbox",
+            "id": "01JDFORMEMPTY0000000000000",
+            "content": {
+                "fields": [],
+                "privacy": {
+                    "label": "  OK  ",
+                    "page": null
+                },
+                "recipients": []
+            },
+            "expected": {
+                "id": "01JDFORMEMPTY0000000000000",
+                "fields": [
+                    {
+                        "key": "privacy",
+                        "type": "checkbox",
+                        "label": "OK",
+                        "required": true
+                    }
+                ]
+            }
+        },
+        {
+            "name": "missing parts",
+            "id": "01JDFORMBROKEN000000000000",
+            "content": {
+                "fields": [
+                    {
+                        "_key": "x",
+                        "type": "select",
+                        "label": "Wahl",
+                        "key": "wahl",
+                        "required": "yes",
+                        "options": null
+                    }
+                ]
+            },
+            "expected": {
+                "id": "01JDFORMBROKEN000000000000",
+                "fields": [
+                    {
+                        "key": "wahl",
+                        "type": "select",
+                        "label": "Wahl",
+                        "required": false,
+                        "options": []
+                    },
+                    {
+                        "key": "privacy",
+                        "type": "checkbox",
+                        "label": "",
+                        "required": true
+                    }
+                ]
+            }
+        }
+    ],
+    "validation": [
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "valid submission, trimmed and normalised",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "nothing sent",
+            "input": {},
+            "errors": {
+                "name": "required",
+                "eMail": "required",
+                "nachricht": "required",
+                "anrede": "required",
+                "privacy": "required"
+            },
+            "values": {
+                "name": "",
+                "eMail": "",
+                "telefon": "",
+                "nachricht": "",
+                "thema": "",
+                "newsletter": false,
+                "anrede": "",
+                "wunschtermin": "",
+                "personen": "",
+                "privacy": false
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "only whitespace counts as empty",
+            "input": {
+                "name": "   ﻿\t",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "\r\n\r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "  ",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "name": "required",
+                "nachricht": "required",
+                "privacy": "required"
+            },
+            "values": {
+                "name": "",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": false
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "Unicode whitespace is trimmed",
+            "input": {
+                "name": " Anna Lena  ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna Lena",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "optional fields may be empty",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "",
+                "anrede": "Frau",
+                "wunschtermin": "",
+                "personen": "",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "",
+                "newsletter": false,
+                "anrede": "Frau",
+                "wunschtermin": "",
+                "personen": "",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "any non-empty checkbox value is checked",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "0",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "yes",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "arrays are invalid",
+            "input": {
+                "name": ["Anna", "Lena"],
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": ["1"],
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "name": "invalid",
+                "newsletter": "invalid"
+            },
+            "values": {
+                "name": "",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": false,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "too long, counted in code points after trimming",
+            "input": {
+                "name": {
+                    "$repeat": ["x", 201]
+                },
+                "eMail": "anna@example.com",
+                "telefon": {
+                    "$repeat": ["1", 41]
+                },
+                "nachricht": {
+                    "$repeat": ["ä", 5001]
+                },
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "name": "tooLong",
+                "nachricht": "tooLong",
+                "telefon": "tooLong"
+            },
+            "values": {
+                "name": {
+                    "$repeat": ["x", 201]
+                },
+                "eMail": "anna@example.com",
+                "telefon": {
+                    "$repeat": ["1", 41]
+                },
+                "nachricht": {
+                    "$repeat": ["ä", 5001]
+                },
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "at the limits",
+            "input": {
+                "name": {
+                    "$repeat": ["😀", 200]
+                },
+                "eMail": {
+                    "$concat": [
+                        {
+                            "$repeat": ["a", 242]
+                        },
+                        "@example.com"
+                    ]
+                },
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": {
+                    "$repeat": ["ä", 5000]
+                },
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": {
+                    "$repeat": ["😀", 200]
+                },
+                "eMail": {
+                    "$concat": [
+                        {
+                            "$repeat": ["a", 242]
+                        },
+                        "@example.com"
+                    ]
+                },
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": {
+                    "$repeat": ["ä", 5000]
+                },
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "line breaks and tabs only in text areas",
+            "input": {
+                "name": "Anna\nLena",
+                "eMail": "anna@example.com",
+                "telefon": "0301\t23456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "name": "invalid",
+                "telefon": "invalid"
+            },
+            "values": {
+                "name": "Anna\nLena",
+                "eMail": "anna@example.com",
+                "telefon": "0301\t23456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "control characters",
+            "input": {
+                "name": "An\u0007na",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\u0000Welt",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "name": "invalid",
+                "nachricht": "invalid",
+                "eMail": "invalid"
+            },
+            "values": {
+                "name": "An\u0007na",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\u0000Welt",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "email addresses",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "eMail": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "email with inner whitespace",
+            "input": {
+                "name": " Anna ",
+                "eMail": "an na@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "eMail": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "an na@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "email with a non-breaking space",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna x@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "eMail": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna x@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "email with two @",
+            "input": {
+                "name": " Anna ",
+                "eMail": "a@b@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "eMail": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "a@b@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "unusual but valid email",
+            "input": {
+                "name": " Anna ",
+                "eMail": "ä.o+tag@sub.example.de",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "ä.o+tag@sub.example.de",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "phone with letters",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "030 12ab34",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "telefon": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "030 12ab34",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "phone with too few digits",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "12 34",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "telefon": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "12 34",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "phone with five digits and punctuation",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+1 (2) 3/4.5-",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+1 (2) 3/4.5-",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "phone with non-ASCII digits",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "٠١٢٣٤٥٦",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "telefon": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "٠١٢٣٤٥٦",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "dates",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2026-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "wunschtermin": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2026-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "year 2100 is no leap year",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2100-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "wunschtermin": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2100-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "year 2000 is a leap year",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2000-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2000-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "year 0000",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "0000-01-01",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "wunschtermin": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "0000-01-01",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "year 0001 and day 31",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "0001-12-31",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "0001-12-31",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "month 13",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2026-13-01",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "wunschtermin": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2026-13-01",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "April has 30 days",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2026-04-31",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "wunschtermin": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2026-04-31",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "other date formats",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "1.2.2026",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "wunschtermin": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "1.2.2026",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "negative integer",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "-12",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "-12",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "decimal point",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "2.75",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "2.75",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "exponent",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "1e3",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "personen": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "1e3",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "trailing separator",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "12.",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "personen": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "12.",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "leading separator",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": ".5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "personen": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": ".5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "plus sign",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "+5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "personen": "invalid"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "+5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "option labels match exactly after trimming",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": " Angebot ",
+                "newsletter": "1",
+                "anrede": "frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "anrede": "option"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Angebot",
+                "newsletter": true,
+                "anrede": "frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "empty option labels are not options",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {},
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "unknown option",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Spam",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "thema": "option"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Spam",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "radio value longer than the limit",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": {
+                    "$repeat": ["x", 201]
+                },
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": "on",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "anrede": "tooLong"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": {
+                    "$repeat": ["x", 201]
+                },
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": true
+            }
+        },
+        {
+            "rules": "01JDFORMCONTACT00000000000",
+            "name": "privacy checkbox not checked",
+            "input": {
+                "name": " Anna ",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\r\nWelt\tund so \r\n",
+                "thema": "Sonstiges",
+                "newsletter": "1",
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "unknownKey": "ignored",
+                "_hp": ""
+            },
+            "errors": {
+                "privacy": "required"
+            },
+            "values": {
+                "name": "Anna",
+                "eMail": "anna@example.com",
+                "telefon": "+49 (0)30 123-456",
+                "nachricht": "Hallo\nWelt\tund so",
+                "thema": "Sonstiges",
+                "newsletter": true,
+                "anrede": "Frau",
+                "wunschtermin": "2024-02-29",
+                "personen": "3,5",
+                "privacy": false
+            }
+        }
+    ],
+    "injectedFields": [
+        {
+            "name": "all field types, page types [page, blogPost]",
+            "fieldTypes": [
+                "text",
+                "email",
+                "phone",
+                "textarea",
+                "select",
+                "checkbox",
+                "radio",
+                "date",
+                "number"
+            ],
+            "pageTypes": ["page", "blogPost"],
+            "expected": {
+                "fields": {
+                    "type": "list",
+                    "label": "Form fields",
+                    "min": 1,
+                    "max": 50,
+                    "fields": {
+                        "type": {
+                            "type": "select",
+                            "label": "Type",
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "text",
+                                    "label": "Text"
+                                },
+                                {
+                                    "value": "email",
+                                    "label": "Email"
+                                },
+                                {
+                                    "value": "phone",
+                                    "label": "Phone"
+                                },
+                                {
+                                    "value": "textarea",
+                                    "label": "Text area"
+                                },
+                                {
+                                    "value": "select",
+                                    "label": "Dropdown"
+                                },
+                                {
+                                    "value": "checkbox",
+                                    "label": "Checkbox"
+                                },
+                                {
+                                    "value": "radio",
+                                    "label": "Radio buttons"
+                                },
+                                {
+                                    "value": "date",
+                                    "label": "Date"
+                                },
+                                {
+                                    "value": "number",
+                                    "label": "Number"
+                                }
+                            ],
+                            "default": "text"
+                        },
+                        "label": {
+                            "type": "text",
+                            "label": "Label",
+                            "required": true,
+                            "max": 200
+                        },
+                        "key": {
+                            "type": "text",
+                            "label": "Key",
+                            "help": "Set once by the CMS from the first label. Mails and the site use it; it never changes.",
+                            "max": 64
+                        },
+                        "placeholder": {
+                            "type": "text",
+                            "label": "Placeholder",
+                            "max": 200
+                        },
+                        "help": {
+                            "type": "text",
+                            "label": "Help text",
+                            "max": 300
+                        },
+                        "required": {
+                            "type": "boolean",
+                            "label": "Required"
+                        },
+                        "options": {
+                            "type": "list",
+                            "label": "Options",
+                            "help": "Dropdowns and radio buttons only.",
+                            "max": 50,
+                            "fields": {
+                                "label": {
+                                    "type": "text",
+                                    "label": "Option",
+                                    "required": true,
+                                    "max": 200
+                                }
+                            }
+                        }
+                    }
+                },
+                "privacy": {
+                    "type": "group",
+                    "label": "Privacy checkbox",
+                    "help": "Always shown and always required.",
+                    "fields": {
+                        "label": {
+                            "type": "text",
+                            "label": "Checkbox text",
+                            "required": true,
+                            "max": 300,
+                            "default": "I agree that my details are used to answer my request."
+                        },
+                        "page": {
+                            "type": "reference",
+                            "label": "Privacy policy page",
+                            "required": true,
+                            "to": ["page", "blogPost"]
+                        }
+                    }
+                },
+                "recipients": {
+                    "type": "list",
+                    "label": "Recipients",
+                    "help": "Who gets the submissions by mail.",
+                    "min": 1,
+                    "max": 10,
+                    "fields": {
+                        "email": {
+                            "type": "text",
+                            "label": "Email",
+                            "required": true,
+                            "max": 254
+                        }
+                    }
+                },
+                "subject": {
+                    "type": "text",
+                    "label": "Mail subject",
+                    "help": "Empty: “New message: <form title>”.",
+                    "max": 200
+                },
+                "submitLabel": {
+                    "type": "text",
+                    "label": "Button text",
+                    "max": 60,
+                    "default": "Send"
+                },
+                "successMessage": {
+                    "type": "textarea",
+                    "label": "Success message",
+                    "max": 1000,
+                    "default": "Thank you! We will get back to you soon."
+                }
+            }
+        },
+        {
+            "name": "some field types in another order, no routable types",
+            "fieldTypes": ["textarea", "email", "text"],
+            "pageTypes": [],
+            "expected": {
+                "fields": {
+                    "type": "list",
+                    "label": "Form fields",
+                    "min": 1,
+                    "max": 50,
+                    "fields": {
+                        "type": {
+                            "type": "select",
+                            "label": "Type",
+                            "required": true,
+                            "options": [
+                                {
+                                    "value": "text",
+                                    "label": "Text"
+                                },
+                                {
+                                    "value": "email",
+                                    "label": "Email"
+                                },
+                                {
+                                    "value": "textarea",
+                                    "label": "Text area"
+                                }
+                            ],
+                            "default": "text"
+                        },
+                        "label": {
+                            "type": "text",
+                            "label": "Label",
+                            "required": true,
+                            "max": 200
+                        },
+                        "key": {
+                            "type": "text",
+                            "label": "Key",
+                            "help": "Set once by the CMS from the first label. Mails and the site use it; it never changes.",
+                            "max": 64
+                        },
+                        "placeholder": {
+                            "type": "text",
+                            "label": "Placeholder",
+                            "max": 200
+                        },
+                        "help": {
+                            "type": "text",
+                            "label": "Help text",
+                            "max": 300
+                        },
+                        "required": {
+                            "type": "boolean",
+                            "label": "Required"
+                        },
+                        "options": {
+                            "type": "list",
+                            "label": "Options",
+                            "help": "Dropdowns and radio buttons only.",
+                            "max": 50,
+                            "fields": {
+                                "label": {
+                                    "type": "text",
+                                    "label": "Option",
+                                    "required": true,
+                                    "max": 200
+                                }
+                            }
+                        }
+                    }
+                },
+                "privacy": {
+                    "type": "group",
+                    "label": "Privacy checkbox",
+                    "help": "Always shown and always required.",
+                    "fields": {
+                        "label": {
+                            "type": "text",
+                            "label": "Checkbox text",
+                            "required": true,
+                            "max": 300,
+                            "default": "I agree that my details are used to answer my request."
+                        },
+                        "page": {
+                            "type": "reference",
+                            "label": "Privacy policy page",
+                            "required": true
+                        }
+                    }
+                },
+                "recipients": {
+                    "type": "list",
+                    "label": "Recipients",
+                    "help": "Who gets the submissions by mail.",
+                    "min": 1,
+                    "max": 10,
+                    "fields": {
+                        "email": {
+                            "type": "text",
+                            "label": "Email",
+                            "required": true,
+                            "max": 254
+                        }
+                    }
+                },
+                "subject": {
+                    "type": "text",
+                    "label": "Mail subject",
+                    "help": "Empty: “New message: <form title>”.",
+                    "max": 200
+                },
+                "submitLabel": {
+                    "type": "text",
+                    "label": "Button text",
+                    "max": 60,
+                    "default": "Send"
+                },
+                "successMessage": {
+                    "type": "textarea",
+                    "label": "Success message",
+                    "max": 1000,
+                    "default": "Thank you! We will get back to you soon."
+                }
+            }
+        }
+    ]
+}

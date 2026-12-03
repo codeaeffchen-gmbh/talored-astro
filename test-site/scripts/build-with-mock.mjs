@@ -4,8 +4,12 @@
  *
  *   node scripts/build-with-mock.mjs
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { findCmsUrls } from '@talored/astro/integration';
 import { startMockApi } from './mock-api.mjs';
 
@@ -33,6 +37,81 @@ const noCmsUrls = () => {
     const leaks = findCmsUrls('dist', apiUrl);
     if (leaks.length > 0) console.error(`  CMS URLs in: ${leaks.join(', ')}`);
     return leaks.length === 0;
+};
+/**
+ * The generated PHP handler of the preview build, served by `php -S` from dist/
+ * (as on a host), with a config outside dist/ and a fake SMTP server: the draft's
+ * new phone field is validated, spam is rejected, a valid message is mailed.
+ */
+async function handlerSmoke() {
+    if (spawnSync('php', ['-v']).error) {
+        console.log('     (php not installed: handler smoke test skipped)');
+
+        return;
+    }
+
+    const mails = [];
+    const smtp = createServer((socket) => {
+        let data = null;
+        socket.on('error', () => {});
+        socket.write('220 fake\r\n');
+        socket.on('data', (chunk) => {
+            for (const line of chunk.toString().split('\r\n').filter((item, index, all) => item !== '' || index < all.length - 1)) {
+                if (data !== null) {
+                    if (line === '.') {
+                        mails.push(data);
+                        data = null;
+                        socket.write('250 ok\r\n');
+                    } else data += `${line}\n`;
+                } else if (line === 'DATA') {
+                    data = '';
+                    socket.write('354 go\r\n');
+                } else if (line === 'QUIT') socket.end('221 bye\r\n');
+                else if (line !== '') socket.write('250 ok\r\n');
+            }
+        });
+    });
+    await new Promise((resolve) => smtp.listen(0, '127.0.0.1', resolve));
+
+    const config = join(mkdtempSync(join(tmpdir(), 'talored-site-')), 'talored-forms.php');
+    writeFileSync(config, `<?php return ['smtp' => ['host' => '127.0.0.1', 'port' => ${smtp.address().port}, 'encryption' => 'none'], 'from' => ['email' => 'website@baeckerei.example', 'name' => 'Website']];`);
+
+    const port = 4400 + Math.floor(Math.random() * 500);
+    const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', 'dist'], { stdio: 'ignore', env: { ...process.env, TALORED_FORMS_CONFIG: config } });
+    const post = async (fields) => {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                // dist/ is what the deploy job uploads to /_preview/; here it is served from the root.
+                const response = await fetch(`http://127.0.0.1:${port}/_forms/submit.php`, { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(fields) });
+
+                return [response.status, await response.json()];
+            } catch (error) {
+                if (attempt > 30) throw error;
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+        }
+    };
+
+    try {
+        const valid = { _form: '01JMOCKFORM0000000000000000', _hp: '', _t: '4000', name: 'Anna', eMail: 'anna@example.com', telefon: '030 1234567', nachricht: 'Hallo', privacy: '1' };
+        const [invalidStatus, invalid] = await post({ ...valid, telefon: 'abc' });
+        const [spamStatus] = await post({ ...valid, _t: '' });
+        const [status, body] = await post(valid);
+
+        check('preview: handler validates the new phone field', invalidStatus === 422 && invalid.errors?.telefon === 'invalid');
+        check('preview: handler rejects a bot without the time check', spamStatus === 422);
+        check('preview: handler mails a valid message', status === 200 && body.message === 'Danke! Wir melden uns bald.' && mails.length === 1 && mails[0].includes('To: info@baeckerei.example') && Buffer.from(mails[0].split('\n\n')[1] ?? '', 'base64').toString().includes('Telefon: 030 1234567'));
+    } finally {
+        php.kill();
+        smtp.close();
+    }
+}
+
+/** `php -l` when PHP is installed (CI sets it up); without PHP the check is skipped. */
+const phpLint = (file) => {
+    const result = spawnSync('php', ['-l', file], { encoding: 'utf8' });
+
+    return result.error ? (console.log('     (php not installed: lint skipped)'), true) : result.status === 0;
 };
 const read = (file) => (existsSync(`dist/${file}`) ? readFileSync(`dist/${file}`, 'utf8') : null);
 const check = (label, condition) => {
@@ -74,6 +153,14 @@ try {
     check('delivery: SVG hero image downloaded into the build', /<img src="\/_talored\/brot\.[0-9a-f]{16}\.svg"/.test(home) && existsSync(`dist/${/\/_talored\/brot\.[0-9a-f]{16}\.svg/.exec(home)?.[0]}`));
     check('delivery: JSON-LD logo (SVG) local, image = default image (PNG, optimised)', /"logo":"https:\/\/baeckerei\.example\/_talored\/logo\.[0-9a-f]{16}\.svg"/.test(home) && /"image":"https:\/\/baeckerei\.example\/_astro\/[^"]+\.jpg"/.test(home));
     check('delivery: og:image from the default image, local', /property="og:image" content="https:\/\/baeckerei\.example\/_astro\//.test(home));
+    // M5: forms
+    const forms = read('_forms/forms.php') ?? '';
+    check('delivery: contact form rendered, posting to the PHP handler', home.includes('id="talored-form-01JMOCKFORM0000000000000000"') && home.includes('action="/_forms/submit.php"') && home.includes('>Absenden</button>'));
+    check('delivery: privacy checkbox links to the privacy page', home.includes('name="privacy"') && home.includes('href="/ueber-uns" target="_blank" rel="noopener">Datenschutzerklärung</a>'));
+    check('delivery: recipients never reach the HTML', !home.includes('info@baeckerei.example'));
+    check('delivery: PHP handler, forms and .htaccess in /_forms/', existsSync('dist/_forms/submit.php') && existsSync('dist/_forms/challenge.php') && forms.includes("'info@baeckerei.example'") && (read('_forms/.htaccess') ?? '').includes('<Files "forms.php">'));
+    check('delivery: published form without the draft field', forms.includes("'nachricht'") && !forms.includes("'telefon'"));
+    check('delivery: forms.php is valid PHP', phpLint('dist/_forms/forms.php'));
     check('delivery: robots.txt with sitemap', (read('robots.txt') ?? '').includes('Sitemap: https://baeckerei.example/sitemap.xml'));
 
     await build('mock-preview', 'preview');
@@ -81,6 +168,8 @@ try {
     check('preview: draft-only page exists', (read('neu/index.html') ?? '').includes('Nur im Entwurf'));
     check('preview: no file of the build links to the CMS', noCmsUrls());
     check('preview: downloaded files under the preview base', (read('index.html') ?? '').includes('src="/_preview/_talored/brot.'));
+    check('preview: form posts to the preview handler, with the draft field', (read('index.html') ?? '').includes('action="/_preview/_forms/submit.php"') && (read('_forms/forms.php') ?? '').includes("'telefon'"));
+    await handlerSmoke();
     check('preview: noindex, no sitemap, robots disallow', (read('index.html') ?? '').includes('content="noindex, nofollow"') && read('sitemap.xml') === null && (read('robots.txt') ?? '').includes('Disallow: /'));
 } finally {
     server.close();

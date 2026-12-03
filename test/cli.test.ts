@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli/index.js';
 import type { Output } from '../src/cli/output.js';
 import { mockFetch } from './fixtures/api.js';
+import { php } from './php/helpers.js';
 
 function capture(): Output & { text: () => string } {
     const lines: string[] = [];
@@ -126,6 +128,32 @@ describe('talored schema push', () => {
     });
 });
 
+describe('talored forms config', () => {
+    it('prints a config template with a fresh ALTCHA key', async () => {
+        const first = capture();
+        const second = capture();
+
+        expect(await runCli(['forms', 'config'], { cwd: tmpdir(), out: first })).toBe(0);
+        await runCli(['forms', 'config'], { cwd: tmpdir(), out: second });
+
+        const key = /'altcha_key' => '([0-9a-f]{64})'/.exec(first.text())?.[1];
+
+        expect(first.text()).toMatch(/^<\?php/);
+        expect(first.text()).toContain("'transport' => 'smtp'");
+        expect(key).toBeTruthy();
+        expect(second.text()).not.toContain(key!);
+
+        if (php) {
+            const file = join(mkdtempSync(join(tmpdir(), 'talored-config-')), 'talored-forms.php');
+
+            writeFileSync(file, first.text());
+            const result = spawnSync('php', ['-r', '$c = require $argv[1]; echo $c["smtp"]["port"], " ", strlen($c["altcha_key"]);', file], { encoding: 'utf8' });
+
+            expect(result.stdout).toBe('587 64');
+        }
+    });
+});
+
 describe('talored init', () => {
     it('scaffolds a new site without overwriting files', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'talored-init-'));
@@ -147,6 +175,11 @@ describe('talored init', () => {
         const config = readFileSync(join(dir, 'talored.config.ts'), 'utf8');
         expect(config).toContain("defineMenu({ name: 'mainMenu'");
         expect(config).toContain('defineSiteSettings(');
+        expect(config).toContain('contentTypes: [page, form]');
+        expect(readFileSync(join(dir, 'src/content-types/form.ts'), 'utf8')).toContain('defineForm(');
+        expect(readFileSync(join(dir, 'src/blocks/contact-form/contact-form.schema.ts'), 'utf8')).toContain("f.reference({ label: 'Form', to: [form.name], required: true })");
+        expect(readFileSync(join(dir, 'src/blocks/contact-form/ContactForm.astro'), 'utf8')).toContain('<TaloredForm form={entry.data} />');
+        expect(readFileSync(join(dir, 'src/blocks/index.ts'), 'utf8')).toContain('contactForm: ContactForm');
 
         const again = capture();
         await runCli(['init'], { cwd: dir, out: again });

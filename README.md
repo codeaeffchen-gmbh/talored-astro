@@ -93,9 +93,45 @@ npx talored schema print              # the JSON sent to the CMS
 npx talored schema push --dry-run     # report only
 npx talored schema push               # dry run, then apply non-breaking changes
 npx talored schema push --force       # also apply breaking changes
+npx talored forms config              # talored-forms.php template for the PHP form handler (fresh ALTCHA key)
 ```
 
 Every push is checked as a dry run first. Each change is printed with the number of affected entries; breaking ones (data would become orphaned or invalid, never deleted) are marked and need `--force`.
+
+## Forms
+
+Clients build contact forms in the CMS; the repo decides which field types they may use and how forms look ([docs/forms.md](docs/forms.md)):
+
+```ts
+// src/content-types/form.ts
+import { defineForm } from '@talored/astro/schema';
+
+export default defineForm(); // all nine field types; or defineForm({ fieldTypes: ['text', 'email', 'textarea'] })
+```
+
+```ts
+// src/blocks/contact-form/contact-form.schema.ts: place forms on pages with a block
+import { defineBlock, f } from '@talored/astro/schema';
+import form from '../../content-types/form';
+
+export default defineBlock({
+    name: 'contactForm',
+    fields: { form: f.reference({ label: 'Form', to: [form.name], required: true }) },
+});
+```
+
+```astro
+---
+// ContactForm.astro
+import { getEntry } from 'astro:content';
+import { TaloredForm } from '@talored/astro/components';
+
+const entry = Astro.props.form ? await getEntry(Astro.props.form.collection, Astro.props.form.id) : undefined;
+---
+{entry && <TaloredForm form={entry.data} />}
+```
+
+`<TaloredForm>` renders the fields, a honeypot, the privacy checkbox (linked to the privacy page) and ALTCHA or reCAPTCHA, validates in the browser with the same rules as the server (`formRules()`, `validateSubmission()`) and sends with `fetch`. By default the build writes a small PHP handler to `/_forms/submit.php` that mails submissions through the site's own SMTP server and stores nothing; it needs a `talored-forms.php` above the web root (`npx talored forms config`). Hosts without PHP use the CMS form endpoint (*Space settings → Forms* in the CMS).
 
 ## Loading content
 
@@ -264,6 +300,7 @@ When the build is done, the integration writes (never replacing your own files; 
   - `netlify`: `_redirects` (Netlify, Cloudflare Pages) with a 404 rule per language folder.
   - `other`: only the redirect pages below; configure 404 pages on the server (nginx: `error_page 404 /404.html;`, see the deploy docs).
   - Always: a redirect page (meta refresh, `noindex`) per redirect as a fallback for hosts that support neither. Sources that are pages of the site are skipped.
+- **Form handler** (forms with delivery `php`, the default): `/_forms/submit.php`, `/_forms/challenge.php`, `/_forms/forms.php` (rules and recipients of every form of the build) and `/_forms/.htaccess` (denies `forms.php`). `talored({ forms: { configPath } })` tells the handler where its config is; `talored({ forms: false })` writes nothing. See [docs/forms.md](docs/forms.md).
 - **`sitemap.xml`** with `hreflang` alternates (production builds; no `noindex` pages, no 404 pages, no pages with another canonical URL) and **`robots.txt`** pointing to it. Preview builds get `Disallow: /` instead. Turn either off with `talored({ sitemap: false, robots: false })`.
 
 For preview builds (`TALORED_TARGET=preview`, set by the reusable workflow) the integration also sets `base: '/_preview'`, `import.meta.env.TALORED_PREVIEW` (render `<meta name="robots" content="noindex">` with it) and writes `noindex` headers into `dist/` ([deploy docs](docs/deploy.md#preview-builds-_preview)).

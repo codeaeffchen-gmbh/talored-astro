@@ -10,7 +10,7 @@ const TEXT = /\.(html?|xml|txt|json|css|js|mjs|webmanifest|svg)$|(^|\/)(\.htacce
  * the live site must never load from the CMS, and signed file URLs must never
  * become public (concept 4). Returns paths relative to `dir`.
  */
-export function findCmsUrls(dir: string, apiUrl: string): string[] {
+export function findCmsUrls(dir: string, apiUrl: string, allowed: readonly string[] = []): string[] {
     let host: string;
 
     try {
@@ -20,6 +20,15 @@ export function findCmsUrls(dir: string, apiUrl: string): string[] {
     }
 
     const needle = `//${host}`.toLowerCase();
+    // Public CMS URLs the site may use (the form endpoint), without the scheme.
+    const allowedPrefixes = allowed.map((url) => url.replace(/^[a-z]+:/i, '').toLowerCase()).filter((url) => url.startsWith(needle));
+    const mentions = (text: string) => {
+        let rest = text.toLowerCase();
+
+        for (const prefix of allowedPrefixes) rest = rest.split(prefix).join('');
+
+        return rest.includes(needle);
+    };
     const found: string[] = [];
 
     const walk = (folder: string) => {
@@ -28,7 +37,7 @@ export function findCmsUrls(dir: string, apiUrl: string): string[] {
 
             if (statSync(path).isDirectory()) {
                 walk(path);
-            } else if (TEXT.test(relative(dir, path)) && readFileSync(path, 'utf8').toLowerCase().includes(needle)) {
+            } else if (TEXT.test(relative(dir, path)) && mentions(readFileSync(path, 'utf8'))) {
                 found.push(relative(dir, path));
             }
         }

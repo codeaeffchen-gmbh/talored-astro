@@ -4,7 +4,8 @@
  *   mock-delivery  → release 2 (published content)
  *   mock-preview   → revision 9 (drafts: one more page, changed headline)
  * Two locales (de, en: the home page and the 404 page are translated; the
- * space falls back to German for the rest), a main menu, site settings and two redirects.
+ * space falls back to German for the rest), a main menu, site settings, two redirects
+ * and a contact form on the home page (the draft adds a phone field).
  *
  *   node scripts/mock-api.mjs [port]
  */
@@ -21,6 +22,7 @@ const ids = {
     notFoundEn: '01JMOCKNOTFOUNDEN0000000000',
     logo: '01JMOCKLOGO0000000000000000',
     photo: '01JMOCKPHOTO000000000000000',
+    form: '01JMOCKFORM0000000000000000',
 };
 
 // Files the mock serves (signed like real CMS file URLs; the signature must never reach the built site).
@@ -35,6 +37,7 @@ const seo = (overrides = {}) => ({ seo: { title: null, description: null, image:
 const hero = (key, headline) => ({ _type: 'hero', _key: key, headline, tagline: null, image: null, background: 'lavender', buttonText: null, buttonLink: null });
 const doc = (...content) => ({ type: 'doc', content });
 const p = (...content) => ({ type: 'paragraph', content });
+const field = (key, type, label, fieldKey, extra = {}) => ({ _key: key, type, label, key: fieldKey, placeholder: null, help: null, required: false, options: [], ...extra });
 const t = (text, marks) => (marks ? { type: 'text', text, marks } : { type: 'text', text });
 
 function entries(drafts) {
@@ -77,6 +80,7 @@ function entries(drafts) {
                         heading: 'Fragen',
                         items: [{ _key: 'q1', question: 'Habt ihr sonntags offen?', answer: doc(p(t('Ja, von 8 bis 11 Uhr.'))) }],
                     },
+                    { _type: 'contactForm', _key: 'cf1', heading: 'Schreiben Sie uns', form: ids.form },
                 ],
             },
         },
@@ -94,6 +98,30 @@ function entries(drafts) {
             fallbacks: [{ locale: 'en', url: '/en/blog/neues-brot' }],
             version: 1,
             content: { ...seo(), date: '2026-11-30', excerpt: 'Ab Montag im Regal.', body: doc(p(t('Zurück zur '), t('Startseite', [{ type: 'link', attrs: { entry: ids.home } }]))), author: ids.ada },
+        },
+        {
+            ...base,
+            id: ids.form,
+            type: 'form',
+            title: 'Kontakt',
+            slug: 'kontakt',
+            url: null,
+            version: drafts ? 2 : 1,
+            content: {
+                fields: [
+                    field('f1', 'text', 'Name', 'name', { required: true }),
+                    field('f2', 'email', 'E-Mail', 'eMail', { required: true, placeholder: 'name@beispiel.de' }),
+                    ...(drafts ? [field('f6', 'phone', 'Telefon', 'telefon')] : []),
+                    field('f3', 'select', 'Thema', 'thema', { options: [{ _key: 'o1', label: 'Bestellung' }, { _key: 'o2', label: 'Sonstiges' }] }),
+                    field('f4', 'textarea', 'Nachricht', 'nachricht', { required: true, help: 'Wir antworten innerhalb eines Tages.' }),
+                    field('f5', 'checkbox', 'Newsletter abonnieren', 'newsletter'),
+                ],
+                privacy: { label: 'Ich stimme zu, dass meine Angaben zur Beantwortung meiner Anfrage verwendet werden.', page: ids.about },
+                recipients: [{ _key: 'r1', email: 'info@baeckerei.example' }],
+                subject: null,
+                submitLabel: 'Absenden',
+                successMessage: 'Danke! Wir melden uns bald.',
+            },
         },
         { ...base, id: ids.ada, type: 'teamMember', title: 'Ada', slug: 'ada', url: null, version: 1, content: { role: 'Bäckermeisterin', bio: null } },
     ];
@@ -184,7 +212,7 @@ export function handle(request) {
     const revision = url.searchParams.get('revision');
 
     if (url.pathname === '/v1/space') {
-        return [200, { data: { id: '01JMOCKSPACE000000000000000', name: 'Bakery Website (mock)', siteUrl: 'https://baeckerei.example', missingTranslations: 'defaultLocale', hosting: 'apache', defaultLocale: 'de', locales: ['de', 'en'], release: { number: RELEASE, publishedAt: at }, revision: scope === 'preview' ? REVISION : null, schemaVersion: 1, token: { scope } } }];
+        return [200, { data: { id: '01JMOCKSPACE000000000000000', name: 'Bakery Website (mock)', siteUrl: 'https://baeckerei.example', missingTranslations: 'defaultLocale', hosting: 'apache', defaultLocale: 'de', locales: ['de', 'en'], release: { number: RELEASE, publishedAt: at }, revision: scope === 'preview' ? REVISION : null, schemaVersion: 1, token: { scope }, forms: { delivery: 'php', spamProtection: 'honeypot', recaptchaSiteKey: null, endpoint: `http://${request.headers.host ?? '127.0.0.1'}/v1/forms` } } }];
     }
 
     if (revision !== null && scope !== 'preview') return [403, { message: 'Drafts need a preview token.' }];

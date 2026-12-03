@@ -1,4 +1,5 @@
 import { f } from './fields.js';
+import { formFields } from './form.js';
 import type { ContentTypeDefinition, Fields } from './types.js';
 
 /**
@@ -20,7 +21,18 @@ export const SEO_FIELD = 'seo';
 
 export const seoField = f.group({ label: 'SEO', fields: seoFields });
 
-/** The fields of a content type as delivered: its own, plus `seo` when routable. */
-export function contentFields(type: ContentTypeDefinition): Fields {
+/**
+ * The fields of a content type as delivered: its own, plus `seo` when routable,
+ * plus the form builder's fields for form types (`pageTypes`: the routable
+ * content types of the config, the privacy page may be one of them).
+ */
+export function contentFields(type: ContentTypeDefinition, pageTypes: readonly string[] = []): Fields {
+    if (type.form) return { ...type.fields, ...formFields(type.form.fieldTypes, pageTypes) };
+
     return type.routable ? { ...type.fields, [SEO_FIELD]: seoField } : type.fields;
+}
+
+/** Names of the routable content types of a config, in config order. */
+export function pageTypesOf(config: { contentTypes: readonly ContentTypeDefinition[] }): string[] {
+    return config.contentTypes.filter((type) => type.routable).map((type) => type.name);
 }

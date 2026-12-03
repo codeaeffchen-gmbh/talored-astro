@@ -9,6 +9,8 @@ import type {
     SchemaJsonOwner,
     TaloredConfig,
 } from './types.js';
+import { FORM_FIELD_TYPES } from '../forms/rules.js';
+import { FORM_RESERVED_FIELDS } from './form.js';
 
 export const FORMAT_VERSION = 1;
 
@@ -38,6 +40,8 @@ export function toSchemaJson(config: TaloredConfig): SchemaJson {
                     : {}),
                 // `jsonLd` (a function) stays in the repo; `seo` is added by the CMS.
                 structuredData: type.structuredData,
+                // The form builder's fields are added by the CMS too.
+                form: type.form ? { fieldTypes: [...type.form.fieldTypes] } : undefined,
             }),
         ),
         globals: (config.globals ?? []).map((global) =>
@@ -224,6 +228,27 @@ export function validateConfig(config: TaloredConfig, blocks = collectBlocks(con
             }
         }
 
+        if (owner.kind === 'contentType' && owner.form !== undefined) {
+            const types: readonly string[] = Array.isArray(owner.form.fieldTypes) ? owner.form.fieldTypes : [];
+
+            if (owner.routable) problems.push(`${label}: a form type can't be routable; place forms on pages with a block.`);
+            if (types.length === 0) problems.push(`${label}: form.fieldTypes needs at least one field type.`);
+
+            for (const type of types) {
+                if (!(FORM_FIELD_TYPES as readonly string[]).includes(type)) {
+                    problems.push(`${label}: unknown form field type "${type}" (allowed: ${FORM_FIELD_TYPES.join(', ')}).`);
+                }
+            }
+
+            if (new Set(types).size !== types.length) problems.push(`${label}: form.fieldTypes lists a type twice.`);
+
+            for (const name of FORM_RESERVED_FIELDS) {
+                if (name in owner.fields) {
+                    problems.push(`${label}: "${name}" is reserved on form types; the CMS adds the form builder's fields itself.`);
+                }
+            }
+        }
+
         if (owner.kind === 'global' && owner.menu !== undefined) {
             const depth = owner.menu.maxDepth;
 
@@ -232,6 +257,12 @@ export function validateConfig(config: TaloredConfig, blocks = collectBlocks(con
         }
 
         checkFields(owner.fields, label);
+    }
+
+    const forms = config.contentTypes.filter((type) => type.form !== undefined);
+
+    if (forms.length > 1) {
+        problems.push(`Only one content type can be a form type; found ${forms.map((type) => `"${type.name}"`).join(', ')}.`);
     }
 
     const siteSettings = (config.globals ?? []).filter((global) => global.siteSettings);

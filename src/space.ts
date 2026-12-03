@@ -23,6 +23,14 @@ export interface TaloredSpaceInfo {
     hosting: Hosting;
     /** A preview build (`TALORED_TARGET=preview`). */
     preview: boolean;
+    /** How forms are delivered and protected (docs/forms.md); `php` + `honeypot` when unknown. */
+    forms: {
+        delivery: 'php' | 'cms';
+        spamProtection: 'honeypot' | 'altcha' | 'recaptcha';
+        recaptchaSiteKey: string | null;
+        /** Base URL of the CMS form endpoint (`…/v1/forms`), null when unknown. */
+        endpoint: string | null;
+    };
 }
 
 export const space: TaloredSpaceInfo = data as TaloredSpaceInfo;

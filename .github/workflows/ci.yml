@@ -33,6 +33,13 @@ jobs:
             package-lock.json
             test-site/package-lock.json
 
+      # The PHP form handler (php/submit.php) is tested with the oldest PHP it supports.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.1'
+          coverage: none
+
       - name: Install package dependencies
         run: npm ci
 

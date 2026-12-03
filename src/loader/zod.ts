@@ -154,6 +154,7 @@ const entryBase = {
 export function entrySchema<C extends ContentTypeDefinition>(
     type: C,
     blocks: Map<string, BlockDefinition>,
+    pageTypes: readonly string[] = [],
 ): z.ZodType<InferEntry<C>> {
     return z.object({
         ...entryBase,
@@ -163,7 +164,7 @@ export function entrySchema<C extends ContentTypeDefinition>(
         slug: z.string(),
         parent: z.string().nullable(),
         url: type.routable ? z.string() : z.null(),
-        content: fieldsSchema(contentFields(type), blocks),
+        content: fieldsSchema(contentFields(type, pageTypes), blocks),
         system: z.enum(['notFound']).nullable(),
         translations: z.array(z.object({ locale: z.string(), id: z.string(), url: z.string().nullable() })),
         fallbacks: z.array(z.object({ locale: z.string(), url: z.string() })),

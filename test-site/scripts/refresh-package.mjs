@@ -15,7 +15,7 @@ if (!existsSync(new URL('dist/', source))) {
 
 rmSync(target, { recursive: true, force: true });
 
-for (const entry of ['package.json', 'README.md', 'dist', 'components']) {
+for (const entry of ['package.json', 'README.md', 'dist', 'components', 'php']) {
     cpSync(new URL(entry, source), new URL(entry, target), { recursive: true });
 }
 

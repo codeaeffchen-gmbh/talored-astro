@@ -111,6 +111,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/forms/{form}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a form (CMS form endpoint, no token)
+         * @description For hosts without PHP (space setting *Forms → Delivery: CMS*): the site's form posts here
+         *     from the browser. Validated against the **published** version of the form with the rules of
+         *     docs/forms.md, checked for spam, stored (encrypted, deleted after the space's retention) and
+         *     mailed to the form's recipients. No token: the form ID is public. CORS `*`, rate limited per
+         *     IP and form. Without `Accept: application/json` the answer is a 303 back to the site
+         *     (`_redirect`), see docs/forms.md.
+         */
+        post: operations["submitForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forms/{form}/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ALTCHA challenge for a form (CMS form endpoint, no token)
+         * @description Spam protection `altcha` with the CMS form endpoint. Valid for 10 minutes and once. See docs/forms.md.
+         */
+        get: operations["formChallenge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assets": {
         parameters: {
             query?: never;
@@ -328,6 +373,62 @@ export interface components {
             token: {
                 scope: components["schemas"]["TokenScope"];
             };
+            forms: components["schemas"]["FormSettings"];
+        };
+        /** @description How the site's forms are delivered and protected (docs/forms.md, *Space settings → Forms*). */
+        FormSettings: {
+            /**
+             * @description `php` (default): the PHP handler the build writes to `/_forms/submit.php` mails submissions through the client's SMTP. `cms`: forms post to `POST {endpoint}/{id}/submit`.
+             * @enum {string}
+             */
+            delivery: "php" | "cms";
+            /**
+             * @description `honeypot`: honeypot + time check (always applied). `altcha`: plus an ALTCHA proof of work. `recaptcha`: plus Google reCAPTCHA v3 after consent.
+             * @enum {string}
+             */
+            spamProtection: "honeypot" | "altcha" | "recaptcha";
+            /** @description The client's own reCAPTCHA v3 site key (spam protection `recaptcha`). */
+            recaptchaSiteKey: string | null;
+            /** @description Base URL of the CMS form endpoint, e.g. `https://cms.example/v1/forms`. */
+            endpoint: string;
+        };
+        /** @description The form's field keys (strings; unchecked checkboxes are left out) plus these fields (docs/forms.md). */
+        FormSubmission: {
+            /** @description Honeypot, must be empty. */
+            _hp?: string;
+            /** @description Milliseconds the form was shown before sending (set by the form's script), at least 3000. */
+            _t?: string;
+            /** @description Path of the page, for answers without JSON. */
+            _redirect?: string;
+            /** @description ALTCHA payload (base64 JSON). */
+            altcha?: string;
+            /** @description reCAPTCHA v3 token. */
+            "g-recaptcha-response"?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        FormSuccess: {
+            /** @enum {boolean} */
+            ok: true;
+            /** @description The form's success message. */
+            message: string;
+        };
+        FormFailure: {
+            /** @enum {boolean} */
+            ok: false;
+            /** @description Field key → `required` | `invalid` | `tooLong` | `option`; `_form` → `spam` | `captcha` | `notFound` | `tooLarge` | `rateLimited` | `server`. */
+            errors: {
+                [key: string]: string;
+            };
+        };
+        AltchaChallenge: {
+            /** @enum {string} */
+            algorithm: "SHA-256";
+            challenge: string;
+            maxnumber: number;
+            /** @description 32 hex characters + `?expires=<unix time>`. */
+            salt: string;
+            signature: string;
         };
         /** @enum {string} */
         TokenScope: "delivery" | "preview" | "management";
@@ -798,6 +899,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    submitForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                form: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["FormSubmission"];
+                "multipart/form-data": components["schemas"]["FormSubmission"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSuccess"];
+                };
+            };
+            /** @description Unknown or unpublished form, or the space delivers forms with its own PHP handler */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFailure"];
+                };
+            };
+            /** @description The submission is larger than 64 KB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFailure"];
+                };
+            };
+            /** @description Invalid fields (key → error code) or spam (`_form`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFailure"];
+                };
+            };
+            /** @description Too many submissions */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFailure"];
+                };
+            };
+        };
+    };
+    formChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                form: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A challenge for the altcha widget */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AltchaChallenge"];
+                };
+            };
+            /** @description Unknown or unpublished form, or no ALTCHA / CMS delivery for this space */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFailure"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormFailure"];
                 };
             };
         };

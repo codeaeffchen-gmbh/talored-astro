@@ -1,0 +1,20 @@
+---
+/** Dropdown of <TaloredForm> (replaceable with the `components` prop, see Input.astro). */
+import type { FormViewField, FormMessages } from '../../dist/forms/view.js';
+
+interface Props {
+    field: FormViewField;
+    messages: FormMessages;
+}
+
+const { field } = Astro.props;
+---
+
+<label class="talored-form__label" for={field.inputId}>
+    {field.label}{field.required && <span class="talored-form__required" aria-hidden="true"> *</span>}
+</label>
+<select id={field.inputId} name={field.key} class="talored-form__input" required={field.required} aria-describedby={field.describedBy}>
+    <option value="">{field.placeholder ?? '—'}</option>
+    {field.options.map((option) => <option value={option}>{option}</option>)}
+</select>
+{field.help && <p id={field.helpId} class="talored-form__help">{field.help}</p>}

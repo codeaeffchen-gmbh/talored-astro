@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import talored, { type TaloredIntegrationOptions } from '../src/integration.js';
 import { writeManifest, type ManifestEntry } from '../src/loader/manifest.js';
+import { writeFormsManifest } from '../src/forms/manifest.js';
 import { clearSnapshotCache } from '../src/loader/snapshot.js';
 import { mockFetch, space } from './fixtures/api.js';
 
@@ -112,7 +113,7 @@ describe('talored() integration', () => {
 
         expect(update.site).toBe('https://bakery.example.test');
         expect(plugin.load(id)).toContain(
-            'export default {"name":"Bakery Website","defaultLocale":"de","locales":["de","en"],"siteUrl":"https://bakery.example.test","missingTranslations":"notFound","hosting":"apache","preview":false};',
+            'export default {"name":"Bakery Website","defaultLocale":"de","locales":["de","en"],"siteUrl":"https://bakery.example.test","missingTranslations":"notFound","hosting":"apache","preview":false,"forms":{"delivery":"php","spamProtection":"honeypot","recaptchaSiteKey":null,"endpoint":"https://cms.example.test/v1/forms"}};',
         );
         expect(plugin.load(id)).toContain('export const files = {"dir":null,"base":"/"};');
     });
@@ -191,6 +192,53 @@ describe('talored() integration', () => {
         // A second build replaces our block instead of adding another one.
         await done();
         expect(readFileSync(join(dist, '_redirects'), 'utf8').match(/BEGIN Talored/g)).toHaveLength(1);
+    });
+
+    describe('forms', () => {
+        const form = {
+            id: '01JDFORM',
+            title: 'Kontakt',
+            locale: 'de',
+            content: { fields: [{ type: 'text', label: 'Name', key: 'name', required: true }], privacy: { label: 'OK' }, recipients: [{ email: 'info@example.com' }], successMessage: 'Danke' },
+        };
+
+        it('writes the PHP handler with the forms of the build', async () => {
+            const { fetch } = cms({ forms: { delivery: 'php', spamProtection: 'altcha', recaptchaSiteKey: null, endpoint: 'https://cms.test/v1/forms' } });
+            const { done, dist, cacheDir } = await setup({ TALORED_API_URL: 'https://cms.test', TALORED_TOKEN: 't' }, { fetch, forms: { configPath: '/home/site/talored-forms.php' } });
+
+            writeFormsManifest(cacheDir, 'form', [form]);
+            await done();
+
+            const forms = readFileSync(join(dist, '_forms/forms.php'), 'utf8');
+            expect(forms).toContain("'spamProtection' => 'altcha'");
+            expect(forms).toContain("'configPath' => '/home/site/talored-forms.php'");
+            expect(forms).toContain("'info@example.com'");
+            expect(existsSync(join(dist, '_forms/submit.php'))).toBe(true);
+            expect(existsSync(join(dist, '_forms/challenge.php'))).toBe(true);
+            expect(readFileSync(join(dist, '_forms/.htaccess'), 'utf8')).toContain('Require all denied');
+        });
+
+        it('writes nothing with the CMS endpoint and allows its URL in the pages', async () => {
+            const { fetch } = cms({ forms: { delivery: 'cms', spamProtection: 'honeypot', recaptchaSiteKey: null, endpoint: 'https://cms.test/v1/forms' } });
+            const { done, dist, cacheDir } = await setup({ TALORED_API_URL: 'https://cms.test', TALORED_TOKEN: 't' }, { fetch });
+
+            writeFormsManifest(cacheDir, 'form', [form]);
+            write(join(dist, 'kontakt/index.html'), '<form action="https://cms.test/v1/forms/01JDFORM/submit"></form>');
+            await done();
+
+            expect(existsSync(join(dist, '_forms'))).toBe(false);
+            expect(logs.some((line) => line.includes('link to the CMS'))).toBe(false);
+        });
+
+        it('can be turned off', async () => {
+            const { fetch } = cms();
+            const { done, dist, cacheDir } = await setup({ TALORED_API_URL: 'https://cms.test', TALORED_TOKEN: 't' }, { fetch, forms: false });
+
+            writeFormsManifest(cacheDir, 'form', [form]);
+            await done();
+
+            expect(existsSync(join(dist, '_forms'))).toBe(false);
+        });
     });
 
     it('skips redirects when the CMS has no redirects endpoint yet', async () => {

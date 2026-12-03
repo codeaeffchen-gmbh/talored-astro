@@ -219,6 +219,95 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Health'
+    /v1/forms/{form}/submit:
+        post:
+            operationId: submitForm
+            summary: Submit a form (CMS form endpoint, no token)
+            description: |
+                For hosts without PHP (space setting *Forms → Delivery: CMS*): the site's form posts here
+                from the browser. Validated against the **published** version of the form with the rules of
+                docs/forms.md, checked for spam, stored (encrypted, deleted after the space's retention) and
+                mailed to the form's recipients. No token: the form ID is public. CORS `*`, rate limited per
+                IP and form. Without `Accept: application/json` the answer is a 303 back to the site
+                (`_redirect`), see docs/forms.md.
+            security: []
+            parameters:
+                - name: form
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+            requestBody:
+                required: true
+                content:
+                    application/x-www-form-urlencoded:
+                        schema:
+                            $ref: '#/components/schemas/FormSubmission'
+                    multipart/form-data:
+                        schema:
+                            $ref: '#/components/schemas/FormSubmission'
+            responses:
+                '200':
+                    description: Sent
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormSuccess'
+                '404':
+                    description: Unknown or unpublished form, or the space delivers forms with its own PHP handler
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormFailure'
+                '413':
+                    description: The submission is larger than 64 KB
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormFailure'
+                '422':
+                    description: Invalid fields (key → error code) or spam (`_form`)
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormFailure'
+                '429':
+                    description: Too many submissions
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormFailure'
+    /v1/forms/{form}/challenge:
+        get:
+            operationId: formChallenge
+            summary: ALTCHA challenge for a form (CMS form endpoint, no token)
+            description: Spam protection `altcha` with the CMS form endpoint. Valid for 10 minutes and once. See docs/forms.md.
+            security: []
+            parameters:
+                - name: form
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+            responses:
+                '200':
+                    description: A challenge for the altcha widget
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/AltchaChallenge'
+                '404':
+                    description: Unknown or unpublished form, or no ALTCHA / CMS delivery for this space
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormFailure'
+                '429':
+                    description: Too many requests
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/FormFailure'
     /v1/assets:
         get:
             operationId: listAssets
@@ -786,6 +875,7 @@ components:
                     siteUrl,
                     missingTranslations,
                     hosting,
+                    forms,
                 ]
             properties:
                 id:
@@ -837,6 +927,86 @@ components:
                     properties:
                         scope:
                             $ref: '#/components/schemas/TokenScope'
+                forms:
+                    $ref: '#/components/schemas/FormSettings'
+        FormSettings:
+            type: object
+            description: How the site's forms are delivered and protected (docs/forms.md, *Space settings → Forms*).
+            required: [delivery, spamProtection, recaptchaSiteKey, endpoint]
+            properties:
+                delivery:
+                    type: string
+                    enum: [php, cms]
+                    description: "`php` (default): the PHP handler the build writes to `/_forms/submit.php` mails submissions through the client's SMTP. `cms`: forms post to `POST {endpoint}/{id}/submit`."
+                spamProtection:
+                    type: string
+                    enum: [honeypot, altcha, recaptcha]
+                    description: '`honeypot`: honeypot + time check (always applied). `altcha`: plus an ALTCHA proof of work. `recaptcha`: plus Google reCAPTCHA v3 after consent.'
+                recaptchaSiteKey:
+                    type: string
+                    nullable: true
+                    description: The client's own reCAPTCHA v3 site key (spam protection `recaptcha`).
+                endpoint:
+                    type: string
+                    description: Base URL of the CMS form endpoint, e.g. `https://cms.example/v1/forms`.
+        FormSubmission:
+            type: object
+            description: The form's field keys (strings; unchecked checkboxes are left out) plus these fields (docs/forms.md).
+            additionalProperties: true
+            properties:
+                _hp:
+                    type: string
+                    description: Honeypot, must be empty.
+                _t:
+                    type: string
+                    description: Milliseconds the form was shown before sending (set by the form's script), at least 3000.
+                _redirect:
+                    type: string
+                    description: Path of the page, for answers without JSON.
+                altcha:
+                    type: string
+                    description: ALTCHA payload (base64 JSON).
+                g-recaptcha-response:
+                    type: string
+                    description: reCAPTCHA v3 token.
+        FormSuccess:
+            type: object
+            required: [ok, message]
+            properties:
+                ok:
+                    type: boolean
+                    enum: [true]
+                message:
+                    type: string
+                    description: The form's success message.
+        FormFailure:
+            type: object
+            required: [ok, errors]
+            properties:
+                ok:
+                    type: boolean
+                    enum: [false]
+                errors:
+                    type: object
+                    description: 'Field key → `required` | `invalid` | `tooLong` | `option`; `_form` → `spam` | `captcha` | `notFound` | `tooLarge` | `rateLimited` | `server`.'
+                    additionalProperties:
+                        type: string
+        AltchaChallenge:
+            type: object
+            required: [algorithm, challenge, maxnumber, salt, signature]
+            properties:
+                algorithm:
+                    type: string
+                    enum: [SHA-256]
+                challenge:
+                    type: string
+                maxnumber:
+                    type: integer
+                salt:
+                    type: string
+                    description: 32 hex characters + `?expires=<unix time>`.
+                signature:
+                    type: string
         TokenScope:
             type: string
             enum: [delivery, preview, management]

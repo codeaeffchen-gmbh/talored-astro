@@ -179,3 +179,13 @@ Production builds also get `sitemap.xml` (with `hreflang`) and `robots.txt`; pre
 ## Without GitHub Actions
 
 Hosts that build themselves (Netlify, Cloudflare Pages, Coolify, …) can be connected in the CMS with a **build hook URL** instead of the GitHub App. The CMS posts `target`, `content_version`, `build_id` and a signed `callback_url`; set `TALORED_RELEASE` / `TALORED_REVISION` from `content_version` in the build, and call the callback at the end (`curl -X POST "$CALLBACK_URL"`, optional `-d status=failed`). Details: `docs/builds.md` in the app repo.
+
+## Forms on the host
+
+With the default form delivery (PHP handler), every build has `/_forms/submit.php`, `challenge.php`, `forms.php` and an `.htaccess`. The examples above upload them like any file (rsync and lftp include dotfiles; the reusable workflow's artifact keeps hidden files). What the host needs, once:
+
+- PHP 8.1 or newer for `/_forms/` (also inside `/_preview/`).
+- `talored-forms.php` with the SMTP settings **above the web root**, e.g. next to `public_html` (`npx talored forms config > talored-forms.php`, then fill it in on the server). Never in the repo, never in `dist/`: the handler refuses a config inside the document root. Production deploys with `--delete` don't touch it, since it is outside the deploy folder.
+- `.htaccess` in `/_forms/` denies `forms.php` (it holds the recipients); that needs `AllowOverride AuthConfig` or `All`. Where a host forbids it, Apache answers 500 for `/_forms/`: delete that `.htaccess` in the deploy job (PHP still never serves `forms.php` as text).
+
+Details, ALTCHA, reCAPTCHA and testing: [forms.md](forms.md).

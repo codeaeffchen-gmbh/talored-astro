@@ -49,7 +49,8 @@
   },
   "files": [
     "dist",
-    "components"
+    "components",
+    "php"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli/index.js",
@@ -63,6 +64,7 @@
     "astro": ">=6.0.0"
   },
   "dependencies": {
+    "altcha": "^3.8.0",
     "jiti": "^2.7.0"
   },
   "devDependencies": {

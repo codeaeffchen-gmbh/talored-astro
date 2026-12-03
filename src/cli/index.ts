@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 import { init } from './init.js';
 import { consoleOutput, type Output } from './output.js';
 import { pushSchema } from './push.js';
+import { formsConfig } from './forms.js';
 
 const HELP = `Usage: talored <command>
 
@@ -17,6 +18,8 @@ Commands:
   schema print                 Print the schema JSON sent to the CMS
   schema push [--dry-run] [--force]
                                Push the schema (dry run first; breaking changes need --force)
+  forms config                 Print a talored-forms.php template for the PHP form handler
+                               (SMTP, a fresh ALTCHA key); put it above the web root
 
 Environment (.env, .env.local or the shell):
   TALORED_API_URL              Base URL of the CMS, e.g. https://talored.ddev.site
@@ -53,6 +56,12 @@ export async function runCli(argv: string[], context: CliContext): Promise<numbe
         if (command === 'schema' && subcommand === 'print') {
             const { config } = await loadConfig(context.cwd);
             out.log(JSON.stringify(toSchemaJson(config), null, 4));
+
+            return 0;
+        }
+
+        if (command === 'forms' && subcommand === 'config') {
+            out.log(formsConfig());
 
             return 0;
         }

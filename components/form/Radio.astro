@@ -1,0 +1,26 @@
+---
+/** Radio buttons of <TaloredForm> (replaceable with the `components` prop, see Input.astro). */
+import type { FormViewField, FormMessages } from '../../dist/forms/view.js';
+
+interface Props {
+    field: FormViewField;
+    messages: FormMessages;
+}
+
+const { field } = Astro.props;
+---
+
+<fieldset class="talored-form__group" aria-describedby={field.describedBy}>
+    <legend class="talored-form__label">
+        {field.label}{field.required && <span class="talored-form__required" aria-hidden="true"> *</span>}
+    </legend>
+    {
+        field.options.map((option, index) => (
+            <label class="talored-form__choice">
+                <input type="radio" id={index === 0 ? field.inputId : undefined} name={field.key} value={option} required={field.required} />
+                {option}
+            </label>
+        ))
+    }
+    {field.help && <p id={field.helpId} class="talored-form__help">{field.help}</p>}
+</fieldset>

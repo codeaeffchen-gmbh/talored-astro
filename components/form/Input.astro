@@ -1,0 +1,39 @@
+---
+/**
+ * Single-line form fields of <TaloredForm>: text, email, phone, date, number.
+ * Replace it per type with the `components` prop of <TaloredForm>; keep `name`,
+ * `id` and `aria-describedby` (the form's script finds fields and errors by them).
+ */
+import type { FormViewField, FormMessages } from '../../dist/forms/view.js';
+
+interface Props {
+    field: FormViewField;
+    messages: FormMessages;
+}
+
+const { field } = Astro.props;
+
+const attributes: Record<string, string> = {
+    text: 'type=text',
+    email: 'type=email autocomplete=email inputmode=email',
+    phone: 'type=tel autocomplete=tel inputmode=tel',
+    date: 'type=date',
+    // Text, not type=number: "3,5" is a valid number here, and browsers drop what their own number input rejects.
+    number: 'type=text inputmode=decimal',
+}[field.type] ?? 'type=text';
+const extra = Object.fromEntries(attributes.split(' ').map((pair) => pair.split('=') as [string, string]));
+---
+
+<label class="talored-form__label" for={field.inputId}>
+    {field.label}{field.required && <span class="talored-form__required" aria-hidden="true"> *</span>}
+</label>
+<input
+    {...extra}
+    id={field.inputId}
+    name={field.key}
+    class="talored-form__input"
+    placeholder={field.placeholder ?? undefined}
+    required={field.required}
+    aria-describedby={field.describedBy}
+/>
+{field.help && <p id={field.helpId} class="talored-form__help">{field.help}</p>}

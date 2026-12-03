@@ -1,3 +1,5 @@
+import type { FormFieldType } from '../forms/rules.js';
+
 /**
  * Field and definition types of the schema format, version 1 (docs/schema-format.md).
  * The helpers in fields.ts produce these objects; json.ts serialises them for the CMS.
@@ -185,6 +187,12 @@ export interface ContentTypeDefinition<
      */
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     jsonLd?: (entry: any, context: JsonLdContext) => JsonLdObject | JsonLdObject[] | null | undefined;
+    /**
+     * A form type (`defineForm()`): clients build forms in the CMS with these field
+     * types; the CMS appends the form builder's fields (`content.fields`, `privacy`,
+     * `recipients`, …). Never routable: forms are placed on pages with a block.
+     */
+    form?: { fieldTypes: readonly FormFieldType[] };
     fields: F;
 }
 
@@ -245,6 +253,7 @@ export interface SchemaJsonOwner {
     structuredData?: StructuredDataType;
     menu?: { maxDepth: number };
     siteSettings?: true;
+    form?: { fieldTypes: FormFieldType[] };
     fields: Record<string, SchemaJsonField>;
 }
 

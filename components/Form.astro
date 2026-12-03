@@ -1,0 +1,115 @@
+---
+/**
+ * A contact form built in the CMS (docs/forms.md). Pass the form entry, e.g.
+ * from a block with a reference to the form type:
+ *
+ *   const entry = await getEntry(form.collection, form.id);
+ *   <TaloredForm form={entry.data} />
+ *
+ * Renders the fields (one component per type, replaceable with `components`),
+ * the honeypot, the privacy checkbox with a link to the privacy page, ALTCHA or
+ * reCAPTCHA (space settings) and a script that validates with the same rules as
+ * the server and sends with fetch. Posts to /_forms/submit.php (PHP handler,
+ * written by the talored() integration) or to the CMS form endpoint.
+ *
+ * Messages: German for `de*` forms, otherwise English; override any with `messages`.
+ */
+import { space } from '../dist/space.js';
+import { formView, type FormMessages, type FormSettings, type TaloredFormData } from '../dist/forms/view.js';
+import type { FormFieldType } from '../dist/forms/rules.js';
+import Checkbox from './form/Checkbox.astro';
+import Input from './form/Input.astro';
+import Radio from './form/Radio.astro';
+import Select from './form/Select.astro';
+import Textarea from './form/Textarea.astro';
+
+interface Props {
+    form: TaloredFormData;
+    messages?: Partial<FormMessages>;
+    /** Your own field components per type (props: `field`, `messages`). */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    components?: Partial<Record<FormFieldType, any>>;
+    class?: string;
+}
+
+const { form, messages, components = {}, class: className } = Astro.props;
+
+const settings: FormSettings = space.forms ?? { delivery: 'php', spamProtection: 'honeypot', recaptchaSiteKey: null, endpoint: null };
+const view = formView(form, { base: import.meta.env.BASE_URL, settings, preview: space.preview, messages });
+const defaults = { text: Input, email: Input, phone: Input, date: Input, number: Input, textarea: Textarea, select: Select, checkbox: Checkbox, radio: Radio };
+const german = view.locale.toLowerCase().startsWith('de');
+
+if (view.action === '') console.warn(`[@talored/astro] Form ${form.id}: the CMS form endpoint is unknown (no space settings at build time); the form can't send.`);
+---
+
+<form
+    id={view.elementId}
+    class:list={['talored-form', className]}
+    method="post"
+    action={view.action || undefined}
+    novalidate
+    data-talored-form
+    data-rules={JSON.stringify(view.rules)}
+    data-messages={JSON.stringify(view.messages)}
+    data-success={view.successMessage}
+    data-locale={view.locale}
+    data-recaptcha={view.recaptchaSiteKey ?? undefined}
+    data-disabled={view.disabled || view.action === '' ? '1' : undefined}
+>
+    {view.notice && <p class="talored-form__notice">{view.notice}</p>}
+
+    <input type="hidden" name="_form" value={view.formId} />
+    <input type="hidden" name="_t" value="" />
+    <input type="hidden" name="_redirect" value={Astro.url.pathname} />
+
+    <div class="talored-form__hp" aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden">
+        <label for={`${view.elementId}-hp`}>{german ? 'Dieses Feld bitte leer lassen' : 'Leave this field empty'}</label>
+        <input type="text" id={`${view.elementId}-hp`} name="_hp" value="" tabindex="-1" autocomplete="off" />
+    </div>
+
+    {
+        view.fields.map((field) => {
+            const Field = components[field.type] ?? defaults[field.type];
+
+            return (
+                <div class="talored-form__field" data-field={field.key} data-type={field.type}>
+                    <Field field={field} messages={view.messages} />
+                    <p id={field.errorId} class="talored-form__error" data-error-for={field.key} hidden />
+                </div>
+            );
+        })
+    }
+
+    <div class="talored-form__field talored-form__field--privacy" data-field="privacy" data-type="checkbox">
+        <Checkbox field={view.privacy} messages={view.messages} />
+        <p id={view.privacy.errorId} class="talored-form__error" data-error-for="privacy" hidden />
+    </div>
+
+    {
+        view.challengeUrl && (
+            <altcha-widget challenge={view.challengeUrl} name="altcha" language={german ? 'de' : 'en'} configuration='{"hideFooter":true}' />
+        )
+    }
+
+    <p class="talored-form__status" data-talored-status role="status" aria-live="polite" hidden></p>
+
+    <button type="submit" class="talored-form__submit" disabled={view.disabled || view.action === ''}>{view.submitLabel}</button>
+</form>
+
+<script>
+    import { initForms } from '../dist/forms/client.js';
+
+    initForms();
+</script>
+
+<style>
+    .talored-form { display: grid; gap: 1rem; position: relative; }
+    .talored-form__field { display: grid; gap: 0.25rem; }
+    .talored-form__group { border: 0; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+    .talored-form__choice { display: flex; gap: 0.5rem; align-items: baseline; }
+    .talored-form__error { color: #b42318; margin: 0; }
+    .talored-form__help { margin: 0; font-size: 0.875em; opacity: 0.8; }
+    .talored-form__status[data-kind='error'] { color: #b42318; }
+    .talored-form__status[data-kind='success'] { color: #067647; }
+    .talored-form [aria-invalid='true'] { outline: 2px solid #b42318; outline-offset: 1px; }
+</style>

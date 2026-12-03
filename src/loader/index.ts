@@ -25,7 +25,8 @@ import {
 } from './sync.js';
 import { entrySchema, globalSchema } from './zod.js';
 import { collectAssetIds, fetchAssets } from './assets.js';
-import { contentFields } from '../schema/seo.js';
+import { contentFields, pageTypesOf } from '../schema/seo.js';
+import { formManifestEntry, writeFormsManifest, type FormManifestEntry } from '../forms/manifest.js';
 import { manifestEntry, writeManifest, type ManifestEntry } from './manifest.js';
 
 export { getSnapshot, getSpace, fetchSnapshot, fetchDelta, fetchRedirects, resolvePin, clearSnapshotCache } from './snapshot.js';
@@ -37,6 +38,8 @@ export { collectAssetIds, fetchAssets, clearAssetCache } from './assets.js';
 export type { ResolveContext, IndexedEntry } from './resolve.js';
 export { TaloredApiError } from '../api/client.js';
 export { readManifest, manifestDir } from './manifest.js';
+export { readFormsManifest, formsManifestDir } from '../forms/manifest.js';
+export type { FormManifestEntry } from '../forms/manifest.js';
 export type { ManifestEntry } from './manifest.js';
 
 export interface LoaderOptions {
@@ -87,12 +90,13 @@ export function taloredCollections<const C extends TaloredConfig>(
     const blocks = new Map(collectBlocks(config).map((block) => [block.name, block]));
     const collections: Record<string, Collection<unknown>> = {};
     const digest = configDigest(toSchemaJson(config));
+    const pageTypes = pageTypesOf(config);
 
     for (const type of config.contentTypes) {
         collections[type.name] = {
             type: 'content_layer',
-            loader: contentTypeLoader(type, blocks, options, digest),
-            schema: entrySchema(type, blocks),
+            loader: contentTypeLoader(type, blocks, options, digest, pageTypes),
+            schema: entrySchema(type, blocks, pageTypes),
         };
     }
 
@@ -226,6 +230,7 @@ function contentTypeLoader(
     blocks: Map<string, BlockDefinition>,
     options: LoaderOptions,
     digest: string,
+    pageTypes: readonly string[] = [],
 ): Loader {
     return {
         name: '@talored/astro',
@@ -244,7 +249,7 @@ function contentTypeLoader(
                 entries = sync.delta.changed;
             }
 
-            const fields = contentFields(type);
+            const fields = contentFields(type, pageTypes);
             const mine = entries.filter((item) => item.type === type.name);
             const ids = new Set<string>();
 
@@ -279,6 +284,7 @@ function contentTypeLoader(
             if (sync.mode !== 'full') relog(context, warnings, new Set(mine.map((entry) => entry.id)));
 
             if (type.routable) storeManifest(context, type.name);
+            if (type.form) storeFormsManifest(context, type.name);
 
             writeSyncState(context.meta, nextState(sync, warnings));
         },
@@ -398,4 +404,22 @@ function storeManifest(context: LoaderContext, collection: string): void {
     }
 
     writeManifest(fileURLToPath(cacheDir), collection, pages);
+}
+
+/** The forms of this build for the PHP handler (dist/_forms/forms.php, written by the integration). */
+function storeFormsManifest(context: LoaderContext, collection: string): void {
+    const store = context.store as Partial<Pick<LoaderContext['store'], 'values'>>;
+    const cacheDir = (context.config as { cacheDir?: URL } | undefined)?.cacheDir;
+
+    if (typeof store.values !== 'function' || !cacheDir) return;
+
+    const forms: FormManifestEntry[] = [];
+
+    for (const item of store.values()) {
+        const form = formManifestEntry(item.data as Record<string, unknown>);
+
+        if (form) forms.push(form);
+    }
+
+    writeFormsManifest(fileURLToPath(cacheDir), collection, forms);
 }

@@ -41,6 +41,7 @@ export function space(overrides: Partial<ApiSpace> = {}): ApiSpace {
         revision: null,
         schemaVersion: 1,
         token: { scope: 'delivery' },
+        forms: { delivery: 'php', spamProtection: 'honeypot', recaptchaSiteKey: null, endpoint: 'https://cms.example.test/v1/forms' },
         ...overrides,
     };
 }

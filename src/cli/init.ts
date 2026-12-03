@@ -32,7 +32,9 @@ export default defineConfig({
 `;
 
 const CONFIG = `import { defineConfig, defineContentType, defineMenu, defineSiteSettings, f } from '@talored/astro/schema';
+import contactForm from './src/blocks/contact-form/contact-form.schema';
 import hero from './src/blocks/hero/hero.schema';
+import form from './src/content-types/form';
 
 export const page = defineContentType({
     name: 'page',
@@ -43,7 +45,7 @@ export const page = defineContentType({
     tree: true,
     path: '/{slug}',
     fields: {
-        body: f.blocks({ label: 'Content', allowed: [hero] }),
+        body: f.blocks({ label: 'Content', allowed: [hero, contactForm] }),
     },
 });
 
@@ -54,9 +56,49 @@ export const mainMenu = defineMenu({ name: 'mainMenu', label: 'Main navigation',
 export const settings = defineSiteSettings({ businessTypes: [] });
 
 export default defineConfig({
-    contentTypes: [page],
+    contentTypes: [page, form],
     globals: [mainMenu, settings],
 });
+`;
+
+const FORM_TYPE = `import { defineForm } from '@talored/astro/schema';
+
+// Contact forms: clients build them in the CMS from these field types; the build
+// writes the PHP handler (/_forms/submit.php) that mails submissions.
+export default defineForm({
+    fieldTypes: ['text', 'email', 'phone', 'textarea', 'select', 'checkbox', 'radio', 'date', 'number'],
+});
+`;
+
+const CONTACT_FORM_SCHEMA = `import { defineBlock, f } from '@talored/astro/schema';
+import form from '../../content-types/form';
+
+export default defineBlock({
+    name: 'contactForm',
+    label: 'Contact form',
+    fields: {
+        heading: f.text({ label: 'Heading' }),
+        form: f.reference({ label: 'Form', to: [form.name], required: true }),
+    },
+});
+`;
+
+const CONTACT_FORM_COMPONENT = `---
+import { getEntry } from 'astro:content';
+import type { InferBlock } from '@talored/astro';
+import { TaloredForm } from '@talored/astro/components';
+import type contactForm from './contact-form.schema';
+
+type Props = InferBlock<typeof contactForm>;
+
+const { heading, form } = Astro.props;
+const entry = form ? await getEntry(form.collection, form.id) : undefined;
+---
+
+<section class="contact-form">
+    {heading && <h2>{heading}</h2>}
+    {entry && <TaloredForm form={entry.data} />}
+</section>
 `;
 
 const HERO_SCHEMA = `import { defineBlock, f } from '@talored/astro/schema';
@@ -89,11 +131,13 @@ const { headline, tagline, buttonText, buttonLink } = Astro.props;
 </section>
 `;
 
-const BLOCK_MAP = `import Hero from './hero/Hero.astro';
+const BLOCK_MAP = `import ContactForm from './contact-form/ContactForm.astro';
+import Hero from './hero/Hero.astro';
 
 /** Block name (schema) → component. Used by <Blocks>. */
 export const blocks = {
     hero: Hero,
+    contactForm: ContactForm,
 };
 `;
 
@@ -281,6 +325,9 @@ export async function init(cwd: string, out: Output, options: { deploy?: string 
         write('talored.config.ts', CONFIG);
         write('src/blocks/hero/hero.schema.ts', HERO_SCHEMA);
         write('src/blocks/hero/Hero.astro', HERO_COMPONENT);
+        write('src/content-types/form.ts', FORM_TYPE);
+        write('src/blocks/contact-form/contact-form.schema.ts', CONTACT_FORM_SCHEMA);
+        write('src/blocks/contact-form/ContactForm.astro', CONTACT_FORM_COMPONENT);
         write('src/blocks/index.ts', BLOCK_MAP);
     } else {
         skipped.push('talored.config.ts');
@@ -358,7 +405,9 @@ export async function init(cwd: string, out: Output, options: { deploy?: string 
             '  3. npm run build\n' +
             '  4. For builds on publish: add the variable and secrets listed at the top of\n' +
             '     .github/workflows/talored.yml, install the Talored GitHub App on the repo\n' +
-            '     and connect it in the space settings of the CMS.',
+            '     and connect it in the space settings of the CMS.\n' +
+            '  5. Forms: create talored-forms.php above the web root of the host\n' +
+            '     (npx talored forms config > talored-forms.php, then fill in SMTP).',
     );
 
     return 0;

@@ -18,6 +18,8 @@ import type {
     TextOptions,
     TimeOptions,
 } from './types.js';
+import { FORM_FIELD_TYPES, type FormFieldType } from '../forms/rules.js';
+import { FORM_RESERVED_FIELDS, type FormFieldsShape } from './form.js';
 
 /* eslint-disable @typescript-eslint/no-empty-object-type */
 
@@ -253,5 +255,50 @@ export function defineSiteSettings<
         description: definition.description,
         siteSettings: true,
         fields: { ...builtIn, ...definition.fields } as SiteSettingsFields<B> & X,
+    };
+}
+
+/**
+ * The form content type (docs/forms.md): clients build contact forms in the CMS
+ * from the field types you allow here (all nine by default); the CMS adds the
+ * form builder's fields (`fields`, `privacy`, `recipients`, `subject`,
+ * `submitLabel`, `successMessage`). Place forms on pages with a block that has a
+ * `reference` field to this type and render them with `<TaloredForm>`.
+ *
+ * ```ts
+ * export const form = defineForm({ fieldTypes: ['text', 'email', 'textarea', 'checkbox'] });
+ * ```
+ */
+export function defineForm<
+    const N extends string = 'form',
+    const X extends Fields = {},
+>(
+    definition: {
+        name?: N;
+        label?: string;
+        description?: string;
+        /** Default: all of text, email, phone, textarea, select, checkbox, radio, date, number. */
+        fieldTypes?: readonly FormFieldType[];
+        /** Your own fields before the form builder's (e.g. an intro text). */
+        fields?: X;
+    } = {},
+): ContentTypeDefinition<N, X & FormFieldsShape, false> & { form: { fieldTypes: readonly FormFieldType[] } } {
+    const name = (definition.name ?? 'form') as N;
+
+    for (const field of Object.keys(definition.fields ?? {})) {
+        if ((FORM_RESERVED_FIELDS as readonly string[]).includes(field)) {
+            throw new Error(`Form "${name}": "${field}" is a built-in field of forms; choose another name.`);
+        }
+    }
+
+    return {
+        kind: 'contentType',
+        name,
+        label: definition.label ?? 'Form',
+        description: definition.description,
+        routable: false,
+        form: { fieldTypes: [...(definition.fieldTypes ?? FORM_FIELD_TYPES)] },
+        // At runtime only the repo's own fields: the CMS adds the rest (contentFields()).
+        fields: { ...definition.fields } as unknown as X & FormFieldsShape,
     };
 }

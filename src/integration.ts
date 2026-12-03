@@ -22,6 +22,8 @@ import {
 import { absoluteUrl } from './pages.js';
 import { LOCAL_FILES_PATH, clearLocalFiles } from './files.js';
 import { findCmsUrls } from './leaks.js';
+import { clearFormsManifest, readFormsManifest } from './forms/manifest.js';
+import { formsHtaccess, formsPhp, type SpamProtection } from './forms/output.js';
 
 export { findCmsUrls };
 import type { TaloredSpaceInfo } from './space.js';
@@ -44,6 +46,12 @@ export interface TaloredIntegrationOptions {
     robots?: boolean;
     /** Write redirects from the CMS (`.htaccess` / `_redirects` and redirect pages). Default true. */
     redirects?: boolean;
+    /**
+     * Forms (docs/forms.md): with delivery `php` (the CMS's default) the build
+     * writes the PHP handler to `/_forms/`. `configPath`: where the handler finds
+     * `talored-forms.php` on the server, if not above the web root. `false`: no handler.
+     */
+    forms?: false | { configPath?: string };
     fetch?: typeof fetch;
 }
 
@@ -82,7 +90,10 @@ export default function talored(options: TaloredIntegrationOptions = {}): AstroI
 
                 // Manifests and downloaded files of this build are written later (content sync, rendering).
                 filesDir = command === 'build' && initial.cacheDir ? join(fileURLToPath(initial.cacheDir), 'talored', 'files') : null;
-                if (initial.cacheDir) clearManifest(fileURLToPath(initial.cacheDir));
+                if (initial.cacheDir) {
+                    clearManifest(fileURLToPath(initial.cacheDir));
+                    clearFormsManifest(fileURLToPath(initial.cacheDir));
+                }
                 if (filesDir) rmSync(filesDir, { recursive: true, force: true });
                 clearLocalFiles();
 
@@ -131,6 +142,7 @@ export default function talored(options: TaloredIntegrationOptions = {}): AstroI
                     missingTranslations: space?.missingTranslations ?? 'notFound',
                     hosting: options.hosting ?? space?.hosting ?? 'apache',
                     preview,
+                    forms: formsInfo(space),
                 };
 
                 updateConfig({
@@ -203,8 +215,15 @@ export default function talored(options: TaloredIntegrationOptions = {}): AstroI
                     mergeInto(join(root, '_redirects'), netlifyRedirects(redirects, notFound, { base }));
                 }
 
+                const forms = formsInfo(space);
+
+                if (options.forms !== false && forms.delivery === 'php' && config?.cacheDir) {
+                    writeFormHandler(root, readFormsManifest(fileURLToPath(config.cacheDir)), forms.spamProtection, options.forms?.configPath ?? null, logger);
+                }
+
                 const apiUrl = api?.apiUrl ?? options.apiUrl;
-                const leaks = apiUrl ? findCmsUrls(root, apiUrl) : [];
+                // Forms post to the CMS form endpoint (delivery `cms`): that link is meant to be public.
+                const leaks = apiUrl ? findCmsUrls(root, apiUrl, forms.delivery === 'cms' && forms.endpoint ? [forms.endpoint] : []) : [];
 
                 if (leaks.length > 0) {
                     logger.warn(
@@ -238,6 +257,44 @@ export default function talored(options: TaloredIntegrationOptions = {}): AstroI
             },
         },
     };
+}
+
+/** How the site's forms are delivered (`GET /v1/space`); an older CMS without forms means the PHP handler. */
+export function formsInfo(space: ApiSpace | null): TaloredSpaceInfo['forms'] {
+    const forms = (space as (ApiSpace & { forms?: Partial<ApiSpace['forms']> }) | null)?.forms;
+
+    return {
+        delivery: forms?.delivery === 'cms' ? 'cms' : 'php',
+        spamProtection: forms?.spamProtection === 'altcha' || forms?.spamProtection === 'recaptcha' ? forms.spamProtection : 'honeypot',
+        recaptchaSiteKey: forms?.recaptchaSiteKey ?? null,
+        endpoint: forms?.endpoint ?? null,
+    };
+}
+
+const HANDLER_DIR = fileURLToPath(new URL('../php/', import.meta.url));
+
+/**
+ * `dist/_forms/`: the PHP handler (copied as is), the forms of this build and an
+ * `.htaccess` that denies forms.php. Nothing without forms in the build.
+ */
+export function writeFormHandler(
+    root: string,
+    entries: ReturnType<typeof readFormsManifest>,
+    spamProtection: SpamProtection,
+    configPath: string | null,
+    logger?: Pick<AstroIntegrationLogger, 'info'>,
+): void {
+    if (entries.length === 0) return;
+
+    const dir = join(root, '_forms');
+
+    mkdirSync(dir, { recursive: true });
+    cpSync(join(HANDLER_DIR, 'submit.php'), join(dir, 'submit.php'));
+    cpSync(join(HANDLER_DIR, 'challenge.php'), join(dir, 'challenge.php'));
+    writeFileSync(join(dir, 'forms.php'), formsPhp(entries, { spamProtection, configPath }));
+    writeFileSync(join(dir, '.htaccess'), formsHtaccess());
+
+    logger?.info(`Talored: ${entries.length} form(s), PHP handler in /_forms/ (needs talored-forms.php above the web root, see the forms docs).`);
 }
 
 async function loadRedirects(api: SnapshotOptions | null, space: ApiSpace | null, logger: AstroIntegrationLogger) {

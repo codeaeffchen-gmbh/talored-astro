@@ -1,0 +1,21 @@
+---
+import { getEntry } from 'astro:content';
+import type { InferBlock } from '@talored/astro';
+import { TaloredForm } from '@talored/astro/components';
+import type contactForm from './contact-form.schema';
+
+type Props = InferBlock<typeof contactForm>;
+
+const { heading, form } = Astro.props;
+// The reference points to an entry of the form collection; published forms only in delivery builds.
+const entry = form ? await getEntry(form.collection, form.id) : undefined;
+---
+
+<section class="contact-form">
+    {heading && <h2>{heading}</h2>}
+    {entry && <TaloredForm form={entry.data} />}
+</section>
+
+<style>
+    .contact-form { max-width: 42rem; margin: 3rem auto; }
+</style>

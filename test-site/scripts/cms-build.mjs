@@ -82,6 +82,13 @@ if (phase === 'initial') {
     check('delivery: hero image downloaded and optimised', /<img[^>]+src="\/_astro\/[^"]+\.webp"[^>]*alt="Frisches Sauerteigbrot/.test(home));
     check('delivery: no file links to the CMS', leaks().length === 0);
     check('delivery: no draft subpage, no noindex', read('ueber-uns/team/index.html') === null && !home.includes('noindex') && !(read('.htaccess') ?? '').includes('noindex'));
+    // M5: the seeded contact form, delivered by the PHP handler (space default).
+    const contact = read('kontakt/index.html') ?? '';
+    const forms = read('_forms/forms.php') ?? '';
+    check('delivery: contact form rendered with its fields', /id="talored-form-[a-z0-9]+"/.test(contact) && contact.includes('name="worumGehtEs"') && contact.includes('action="/_forms/submit.php"'));
+    check('delivery: privacy checkbox links the privacy page', contact.includes('href="/datenschutz"'));
+    check('delivery: recipients only in forms.php, never in HTML', !contact.includes('info@baeckerei.test') && forms.includes('info@baeckerei.test'));
+    check('delivery: PHP handler written', read('_forms/submit.php') !== null && read('_forms/challenge.php') !== null);
 } else if (phase === 'published') {
     const log = await build(tokens.delivery);
     check('release 2: full sync (a new entry)', /release 2: \d+ entries/.test(log) && !log.includes('incremental sync'));
