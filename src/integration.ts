@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,10 +53,31 @@ export interface TaloredIntegrationOptions {
      * `talored-forms.php` on the server, if not above the web root. `false`: no handler.
      */
     forms?: false | { configPath?: string };
+    /**
+     * Click-to-select in the CMS editor (phase 2): preview builds get a small script
+     * that answers only the CMS at this origin. Default: `TALORED_EDITOR_URL`, else
+     * the origin of the API URL. `false`: no script (the preview still works, without selecting).
+     */
+    editorOrigin?: string | false;
     fetch?: typeof fetch;
 }
 
 const VIRTUAL_SPACE = 'virtual:talored/space';
+
+/** The origin the preview bridge answers (click-to-select), or null. */
+export function previewEditorOrigin(option: string | false | undefined, envUrl: string | undefined, apiUrl: string | undefined): string | null {
+    if (option === false) return null;
+
+    const url = option ?? envUrl ?? (apiUrl ? normalizeApiUrl(apiUrl) : undefined);
+
+    if (!url) return null;
+
+    try {
+        return new URL(url).origin;
+    } catch {
+        return null;
+    }
+}
 
 /**
  * Astro integration for Talored sites (`npx talored init` adds it):
@@ -82,7 +104,7 @@ export default function talored(options: TaloredIntegrationOptions = {}): AstroI
     return {
         name: '@talored/astro',
         hooks: {
-            'astro:config:setup': async ({ config: initial, updateConfig, logger, command }) => {
+            'astro:config:setup': async ({ config: initial, updateConfig, injectScript, logger, command }) => {
                 const env = readEnv(fileURLToPath(initial.root));
                 const apiUrl = options.apiUrl ?? env.TALORED_API_URL;
                 const token = options.token ?? env.TALORED_TOKEN;
@@ -133,6 +155,15 @@ export default function talored(options: TaloredIntegrationOptions = {}): AstroI
                 const site = !initial.site && space?.siteUrl ? space.siteUrl : undefined;
 
                 if (preview) logger.info(`Preview build: drafts, served from ${base ?? initial.base}, noindex.`);
+
+                const editorOrigin = preview ? previewEditorOrigin(options.editorOrigin, env.TALORED_EDITOR_URL, apiUrl) : null;
+
+                if (editorOrigin && injectScript) {
+                    // Only a hash of the origin goes into the page: the CMS address must not appear in the site's files.
+                    const bridge = { originHash: createHash('sha256').update(editorOrigin).digest('hex'), base: base ?? initial.base };
+
+                    injectScript('page', `import { startBridge } from '@talored/astro/preview-bridge';\nstartBridge(${JSON.stringify(bridge)});`);
+                }
 
                 const info: TaloredSpaceInfo = {
                     name: space?.name ?? null,

@@ -314,6 +314,21 @@ For preview builds (`TALORED_TARGET=preview`, set by the reusable workflow) the 
 
 Default elements for every node and mark of the schema format. Override any by name: node components get `node` and the children as slot, mark components get `mark` and the text as slot.
 
+## Click-to-select in the CMS preview
+
+The CMS shows the preview build next to its form editor; a click on a block there opens it in the form (phase 2, `docs/preview.md` in the app repo). Preview builds get it without any change: `<Blocks>` writes an HTML comment before and after each block (no wrapper elements, the layout stays as live), and `talored()` adds a small script that only answers the CMS the site was built for (the build contains a SHA-256 hash of its origin, not the address). Production builds get neither.
+
+To make single fields clickable, mark the element that shows them (names relative to the block):
+
+```astro
+---
+import { editable } from '@talored/astro/preview';
+---
+<h1 {...editable('headline')}>{headline}</h1>
+```
+
+`talored({ editorOrigin: 'https://app.example.com' })` sets the CMS origin explicitly (default: `TALORED_EDITOR_URL`, else the API URL's origin); `editorOrigin: false` leaves the script out.
+
 ## Environment
 
 Read from `.env`, `.env.local` and the shell (shell wins):
@@ -327,6 +342,7 @@ Read from `.env`, `.env.local` and the shell (shell wins):
 | `TALORED_REVISION` | Build exactly this space revision (preview builds; preview token only) |
 | `TALORED_FULL_SYNC` | `1`: always fetch all content (no incremental sync) |
 | `TALORED_TARGET` | `preview`: build for `/_preview/` with noindex (`talored()` integration; set by the workflow) |
+| `TALORED_EDITOR_URL` | Origin of the CMS editor for click-to-select, if it differs from `TALORED_API_URL` |
 
 ### Which content a build gets
 

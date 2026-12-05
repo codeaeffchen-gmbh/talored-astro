@@ -4,7 +4,14 @@
  * The component gets the block's fields (plus `_type` and `_key`) as props.
  *
  *   <Blocks blocks={entry.data.content.body} components={{ hero: Hero, faq: Faq }} />
+ *
+ * In preview builds each block is wrapped in two HTML comments with its `_key`,
+ * so a click in the CMS preview finds the block (click-to-select). Comments
+ * instead of wrapper elements: the page's layout and CSS stay as they are live.
  */
+import { space } from '../dist/space.js';
+import { BLOCK_END, BLOCK_START, markerToken } from '../dist/preview/protocol.js';
+
 interface Props {
     blocks: ReadonlyArray<{ _type: string; _key: string }> | null | undefined;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,12 +29,23 @@ const rendered = (blocks ?? []).filter((block) => {
 
     return false;
 });
+
+const start = (block: { _type: string; _key: string }) => `<!--${BLOCK_START}${markerToken(block._key)} ${markerToken(block._type)}-->`;
+const end = `<!--${BLOCK_END}-->`;
 ---
 
 {
     rendered.map((block) => {
         const Component = components[block._type];
 
-        return <Component {...block} />;
+        return space.preview ? (
+            <Fragment>
+                <Fragment set:html={start(block)} />
+                <Component {...block} />
+                <Fragment set:html={end} />
+            </Fragment>
+        ) : (
+            <Component {...block} />
+        );
     })
 }

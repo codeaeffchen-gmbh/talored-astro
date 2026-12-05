@@ -1,6 +1,7 @@
 ---
 import type { InferBlock } from '@talored/astro';
 import { TaloredImage } from '@talored/astro/components';
+import { editable } from '@talored/astro/preview';
 import type hero from './hero.schema';
 
 type Props = InferBlock<typeof hero>;
@@ -10,8 +11,8 @@ const { headline, tagline, image, background, buttonText, buttonLink } = Astro.p
 
 <section class={`hero hero--${background}`}>
     <div>
-        <h1>{headline}</h1>
-        {tagline && <p class="tagline">{tagline}</p>}
+        <h1 {...editable('headline')}>{headline}</h1>
+        {tagline && <p class="tagline" {...editable('tagline')}>{tagline}</p>}
         {buttonText && buttonLink?.href && (
             <a class="button" href={buttonLink.href} target={buttonLink.newTab ? '_blank' : undefined}>{buttonText}</a>
         )}

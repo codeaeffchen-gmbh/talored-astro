@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,11 +20,13 @@ async function setup(env: Record<string, string>, options: TaloredIntegrationOpt
     const root = mkdtempSync(join(tmpdir(), 'talored-int-'));
     const cacheDir = pathToFileURL(`${root}/node_modules/.astro/`);
     const updates: Record<string, unknown>[] = [];
+    const scripts: { stage: string; content: string }[] = [];
     const integration = talored(options);
 
     await (integration.hooks['astro:config:setup'] as unknown as Hook)({
         config: { root: pathToFileURL(`${root}/`), base: '/', site, cacheDir, image: { remotePatterns: [{ hostname: 'cdn.example.test' }] } },
         updateConfig: (update: Record<string, unknown>) => updates.push(update),
+        injectScript: (stage: string, content: string) => scripts.push({ stage, content }),
         logger,
     });
 
@@ -42,7 +45,7 @@ async function setup(env: Record<string, string>, options: TaloredIntegrationOpt
     mkdirSync(dist, { recursive: true });
     const done = () => (integration.hooks['astro:build:done'] as unknown as Hook)({ dir: pathToFileURL(`${dist}/`), logger });
 
-    return { integration, update, root, dist, cacheDir: join(root, 'node_modules/.astro'), done };
+    return { integration, update, scripts, root, dist, cacheDir: join(root, 'node_modules/.astro'), done };
 }
 
 const page = (overrides: Partial<ManifestEntry>): ManifestEntry => ({
@@ -69,7 +72,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    for (const key of ['TALORED_API_URL', 'TALORED_TOKEN', 'TALORED_TARGET', 'TALORED_RELEASE', 'TALORED_REVISION']) delete process.env[key];
+    for (const key of ['TALORED_API_URL', 'TALORED_TOKEN', 'TALORED_TARGET', 'TALORED_RELEASE', 'TALORED_REVISION', 'TALORED_EDITOR_URL']) delete process.env[key];
 });
 
 function cms(overrides: Parameters<typeof space>[0] = {}, redirects: unknown[] = [], redirectStatus = 200) {
@@ -103,6 +106,25 @@ describe('talored() integration', () => {
         expect(readFileSync(join(dist, '_headers'), 'utf8')).toContain('X-Robots-Tag: noindex');
         expect(readFileSync(join(dist, 'robots.txt'), 'utf8')).toContain('Disallow: /');
         expect(existsSync(join(dist, 'sitemap.xml'))).toBe(false);
+    });
+
+    it('adds the click-to-select bridge to preview builds only, with a hash of the CMS origin', async () => {
+        const origin = 'https://cms.example.test';
+        const hash = createHash('sha256').update(origin).digest('hex');
+        const { scripts } = await setup({ TALORED_API_URL: `${origin}/v1`, TALORED_TARGET: 'preview' });
+
+        expect(scripts).toHaveLength(1);
+        expect(scripts[0]!.stage).toBe('page');
+        expect(scripts[0]!.content).toContain("from '@talored/astro/preview-bridge'");
+        expect(scripts[0]!.content).toContain(`"originHash":"${hash}"`);
+        expect(scripts[0]!.content).toContain('"base":"/_preview"');
+        expect(scripts[0]!.content).not.toContain('cms.example.test');
+
+        expect((await setup({ TALORED_API_URL: origin, TALORED_TARGET: '' })).scripts).toEqual([]);
+        expect((await setup({ TALORED_API_URL: origin, TALORED_TARGET: 'preview' }, { editorOrigin: false })).scripts).toEqual([]);
+
+        const other = await setup({ TALORED_API_URL: origin, TALORED_TARGET: 'preview', TALORED_EDITOR_URL: 'https://app.example.test/dashboard' });
+        expect(other.scripts[0]!.content).toContain(createHash('sha256').update('https://app.example.test').digest('hex'));
     });
 
     it('provides the space as a virtual module and takes the site URL from the CMS', async () => {
