@@ -114,6 +114,22 @@ interface ParsedSource {
     query: string | null;
 }
 
+/** `/kategorie/*`: every path below `/kategorie/` that is not a page or file (CMS phase 1.5). */
+export function isWildcard(from: string): boolean {
+    return from.endsWith('/*');
+}
+
+/**
+ * Exact sources first (in the CMS order), then wildcards with the longest
+ * prefix first: hosts apply the first matching rule.
+ */
+export function orderRedirects<T extends ApiRedirect>(redirects: readonly T[]): T[] {
+    const exact = redirects.filter((redirect) => !isWildcard(redirect.from));
+    const wildcards = redirects.filter((redirect) => isWildcard(redirect.from)).sort((a, b) => b.from.length - a.from.length || a.from.localeCompare(b.from));
+
+    return [...exact, ...wildcards];
+}
+
 function parseSource(from: string): ParsedSource {
     const [path = '/', query] = from.split('?', 2) as [string, string | undefined];
     const clean = path === '/' ? '/' : path.replace(/\/+$/, '');
@@ -139,17 +155,23 @@ export function htaccessRedirects(redirects: readonly ApiRedirect[], options: { 
 
     const lines = ['<IfModule mod_rewrite.c>', 'RewriteEngine On'];
 
-    for (const redirect of redirects) {
+    for (const redirect of orderRedirects(redirects)) {
+        if (isWildcard(redirect.from)) {
+            // Everything below the prefix, except files and folders of the site (its pages win).
+            const prefix = decodePath(withBase(redirect.from.slice(0, -1), options));
+
+            lines.push(`RewriteCond %{REQUEST_URI} ${apacheQuote(`^${regexEscape(prefix)}`)}`);
+            lines.push('RewriteCond %{REQUEST_FILENAME} !-f', 'RewriteCond %{REQUEST_FILENAME} !-d');
+            lines.push(`RewriteRule ^ ${apacheQuote(rewriteTarget(redirect.to, options))} [R=${redirect.status},L,NE]`);
+
+            continue;
+        }
+
         const { path, query } = parseSource(redirect.from);
         // REQUEST_URI is decoded: match the decoded path; Astro serves pages as folders (/x/, /x/index.html).
         const full = decodePath(withBase(path, options));
         const pattern = full === '/' || full.endsWith('/') ? `^${regexEscape(full)}(?:index\\.html)?$` : `^${regexEscape(full)}(?:/|/index\\.html)?$`;
-        const target = redirectTarget(redirect.to, options)
-            // mod_rewrite substitution: $N / %N are back-references, \ escapes.
-            .replace(/\\/g, '\\\\')
-            .replace(/\$/g, '\\$')
-            // %XX would read as back-reference %X of the RewriteCond.
-            .replace(/%/g, '\\%');
+        const target = rewriteTarget(redirect.to, options);
 
         lines.push(`RewriteCond %{REQUEST_URI} ${apacheQuote(pattern)}`);
         if (query !== null) lines.push(`RewriteCond %{QUERY_STRING} ${apacheQuote(`^${regexEscape(query)}$`)}`);
@@ -159,6 +181,17 @@ export function htaccessRedirects(redirects: readonly ApiRedirect[], options: { 
     lines.push('</IfModule>');
 
     return lines;
+}
+
+/** A target as mod_rewrite substitution: $N / %N are back-references, \\ escapes. */
+function rewriteTarget(to: string, options: { base?: string }): string {
+    return (
+        redirectTarget(to, options)
+            .replace(/\\/g, '\\\\')
+            .replace(/\$/g, '\\$')
+            // %XX would read as back-reference %X of the RewriteCond.
+            .replace(/%/g, '\\%')
+    );
 }
 
 /** The target URL as the site serves it: site-relative ones with Astro's base, encoded. */
@@ -205,7 +238,14 @@ export function mergeBlock(existing: string | null, block: string): string {
 export function netlifyRedirects(redirects: readonly ApiRedirect[], notFound: readonly { folder: string; url: string }[], options: { base?: string } = {}): string {
     const lines = [BEGIN];
 
-    for (const redirect of redirects) {
+    // Rules without `!` don't apply where the site has a file, so pages below a wildcard win.
+    for (const redirect of orderRedirects(redirects)) {
+        if (isWildcard(redirect.from)) {
+            lines.push(`${encodePath(withBase(redirect.from, options))} ${redirectTarget(redirect.to, options)} ${redirect.status}`);
+
+            continue;
+        }
+
         const { path, query } = parseSource(redirect.from);
         const params = query === null ? '' : ` ${query.split('&').filter(Boolean).join(' ')}`;
 
@@ -223,9 +263,11 @@ export function netlifyRedirects(redirects: readonly ApiRedirect[], notFound: re
     return lines.join('\n');
 }
 
-/** Redirects a meta refresh page can serve (no query string sources). */
+/** Redirects a meta refresh page can serve (no query string sources, no wildcards). */
 export function pageRedirects(redirects: readonly ApiRedirect[]): (ApiRedirect & { path: string })[] {
     return redirects.flatMap((redirect) => {
+        if (isWildcard(redirect.from)) return [];
+
         const { path, query } = parseSource(redirect.from);
 
         return query === null && path !== '/' ? [{ ...redirect, path }] : [];

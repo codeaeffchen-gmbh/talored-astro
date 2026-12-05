@@ -94,6 +94,31 @@ describe('htaccessRedirects', () => {
         expect(lines.at(-1)).toBe('</IfModule>');
     });
 
+    it('writes wildcards after exact sources, longest prefix first, without touching files and folders', () => {
+        expect(
+            htaccessRedirects([
+                { from: '/kategorie/*', to: '/blog', status: 301 },
+                { from: '/kategorie/rezepte/*', to: '/blog/rezepte', status: 302 },
+                { from: '/alt', to: '/neu', status: 301 },
+            ]),
+        ).toEqual([
+            '<IfModule mod_rewrite.c>',
+            'RewriteEngine On',
+            'RewriteCond %{REQUEST_URI} "^/alt(?:/|/index\\.html)?$"',
+            'RewriteRule ^ "/neu" [R=301,L,NE]',
+            'RewriteCond %{REQUEST_URI} "^/kategorie/rezepte/"',
+            'RewriteCond %{REQUEST_FILENAME} !-f',
+            'RewriteCond %{REQUEST_FILENAME} !-d',
+            'RewriteRule ^ "/blog/rezepte" [R=302,L,NE]',
+            'RewriteCond %{REQUEST_URI} "^/kategorie/"',
+            'RewriteCond %{REQUEST_FILENAME} !-f',
+            'RewriteCond %{REQUEST_FILENAME} !-d',
+            'RewriteRule ^ "/blog" [R=301,L,NE]',
+            '</IfModule>',
+        ]);
+        expect(htaccessRedirects([{ from: '/über/*', to: '/neu', status: 301 }], { base: '/_preview' })).toContain('RewriteCond %{REQUEST_URI} "^/_preview/über/"');
+    });
+
     it('adds the base for preview builds', () => {
         expect(htaccessRedirects([{ from: '/alt', to: '/neu', status: 301 }], { base: '/_preview' })).toEqual([
             '<IfModule mod_rewrite.c>',
@@ -134,11 +159,24 @@ describe('netlifyRedirects', () => {
 
         expect(file).toContain('/alt%20seite /neu 301\n/ p=1 x=2 https://example.com 302\n/en/* /en/404.html 404\n# END Talored');
     });
+
+    it('writes wildcards as splats after exact sources', () => {
+        const file = netlifyRedirects(
+            [
+                { from: '/kategorie/*', to: '/blog', status: 301 },
+                { from: '/alt', to: '/neu', status: 301 },
+            ],
+            [],
+            { base: '/_preview' },
+        );
+
+        expect(file).toContain('/_preview/alt /_preview/neu 301\n/_preview/kategorie/* /_preview/blog 301\n# END Talored');
+    });
 });
 
 describe('redirect pages', () => {
     it('only for path sources', () => {
-        expect(pageRedirects([{ from: '/a/', to: '/b', status: 301 }, { from: '/?p=1', to: '/c', status: 301 }, { from: '/', to: '/d', status: 302 }])).toEqual([
+        expect(pageRedirects([{ from: '/a/', to: '/b', status: 301 }, { from: '/?p=1', to: '/c', status: 301 }, { from: '/', to: '/d', status: 302 }, { from: '/x/*', to: '/e', status: 301 }])).toEqual([
             { from: '/a/', to: '/b', status: 301, path: '/a' },
         ]);
     });

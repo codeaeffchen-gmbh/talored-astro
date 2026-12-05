@@ -80,7 +80,7 @@ export interface paths {
          *     redirect is resolved for the pinned state: entry targets become the entry's URL,
          *     chains are collapsed (A → B → C becomes A → C), redirects whose target is not part
          *     of the state and redirects whose source is the URL of an entry in the state are
-         *     left out. Ordered by `from`. Not paginated.
+         *     left out. Wildcard sources (`/kategorie/*`) are not expanded. Ordered by `from`. Not paginated.
          */
         get: operations["listRedirects"];
         put?: never;
@@ -496,7 +496,12 @@ export interface components {
         };
         Redirect: {
             /**
-             * @description Site-relative source path, starting with `/`, no trailing slash (except `/`), including the locale prefix where there is one.
+             * @description Site-relative source, including the locale prefix where there is one. One of:
+             *     a path starting with `/`, no trailing slash (except `/`), e.g. `/alte-seite`;
+             *     a path with a query string that must match exactly, e.g. `/?p=123` (old WordPress links);
+             *     a prefix wildcard ending in `/*`, e.g. `/kategorie/*`: every path below `/kategorie/`
+             *     (not `/kategorie` itself) that is not a page or file of the site. Output exact sources
+             *     before wildcards, and longer wildcard prefixes first.
              * @example /alte-seite
              */
             from: string;

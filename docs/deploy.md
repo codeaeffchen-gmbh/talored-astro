@@ -167,6 +167,8 @@ Static sites can't send a 301 or a 404 status themselves; the host has to. The `
 
 `.htaccess` / `_redirects` keep your own lines: ours are in a block between `# BEGIN Talored` and `# END Talored` (put first, so the redirects run before your own rewrite rules) and are replaced on every build. Every build also writes a redirect page (meta refresh, `noindex`) for each redirect, so a redirect works on any host; on Apache and Netlify the server rule answers first.
 
+Prefix wildcards from the CMS (`/kategorie/*`: everything below `/kategorie/` that is not a page) come after the exact redirects, longest prefix first. On Apache they skip files and folders that exist (`RewriteCond %{REQUEST_FILENAME} !-f` / `!-d`), on Netlify and Cloudflare existing files win anyway. They get no redirect page (a meta refresh page can't stand for many URLs), so on nginx add them as `location ^~ /kategorie/ { … }` rules yourself. Sources with a query string (`/?p=123`, from a WordPress import) only work on Apache and Netlify.
+
 nginx example:
 
 ```nginx

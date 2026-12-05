@@ -300,6 +300,7 @@ When the build is done, the integration writes (never replacing your own files; 
   - `netlify`: `_redirects` (Netlify, Cloudflare Pages) with a 404 rule per language folder.
   - `other`: only the redirect pages below; configure 404 pages on the server (nginx: `error_page 404 /404.html;`, see the deploy docs).
   - Always: a redirect page (meta refresh, `noindex`) per redirect as a fallback for hosts that support neither. Sources that are pages of the site are skipped.
+  - Prefix wildcards (`/kategorie/*`) are written after the exact redirects, longest prefix first, and never redirect existing pages or files; they get no redirect page.
 - **Form handler** (forms with delivery `php`, the default): `/_forms/submit.php`, `/_forms/challenge.php`, `/_forms/forms.php` (rules and recipients of every form of the build) and `/_forms/.htaccess` (denies `forms.php`). `talored({ forms: { configPath } })` tells the handler where its config is; `talored({ forms: false })` writes nothing. See [docs/forms.md](docs/forms.md).
 - **`sitemap.xml`** with `hreflang` alternates (production builds; no `noindex` pages, no 404 pages, no pages with another canonical URL) and **`robots.txt`** pointing to it. Preview builds get `Disallow: /` instead. Turn either off with `talored({ sitemap: false, robots: false })`.
 
